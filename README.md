@@ -1,13 +1,39 @@
-# Boox Calendar
+# BooxCal
+
+> A modified version of [Boox Calendar](https://github.com/weto91/boox-calendar-app)
+> by Álvaro Rubio Adán, focused on not losing data when synchronising. It is an
+> independent project, not the official app.
 
 ![boox-calendar image](img/boox-calendar-ss.png)
 Calendar, reminders and handwritten notes in a single app for **Onyx Boox**
 e-ink tablets, synchronised with your Google account.
 
-It is designed for the **Onyx Boox Note Air 5C** and tested on it with the
-latest firmware available at the time of writing: **Android 15**, security
-patch **2026-06-01**. Other Boox tablets on Android 11 or later should work,
-but they are not tested.
+The original app is designed for the **Onyx Boox Note Air 5C** and tested on it
+by its author. **The changes in this version compile and pass the unit tests,
+but have not been tried yet on a tablet or against a real Google account.**
+Try it first with a secondary account.
+
+## What changes from the original
+
+Based on version 1.2.3.
+
+- **Connecting another Google account no longer empties the notebook.** A note
+  is removed only when its PDF is in Drive's trash and it has no unsent changes.
+- **Handwriting attached to events and tasks survives** disconnecting the
+  account (it moves to the notebook, tagged "recuperado") and an expired sync
+  token.
+- **The most recent version wins a conflict.** An old offline edit no longer
+  overwrites a newer one made in Google.
+- **An edit made while synchronising is kept** and sent in the next pass.
+- **Moving an entry to another calendar or list** moves it in Google too, and
+  an entry Google rejects does not stop the rest.
+- **Alerts are left alone** unless you change them in the app.
+
+Known limits: an entry moved and then deleted before it synchronises may remain
+in its original calendar in Google, and a single occurrence of a series cannot
+change calendar.
+
+## Features
 
 - **Calendar** from Google Calendar: month, week and day views; quick creation
   with a single "when" picker.
@@ -29,16 +55,22 @@ but they are not tested.
 - Built for e-ink: black and white, no animations, minimal refreshes,
   everything on one screen.
 
-Website: <https://wetoteca.duckdns.org/booxcalendar/> ·
-[Privacy policy](docs/privacidad.md)
-
 ---
 
 ## Install
 
-1. Download the APK of the [latest release](https://github.com/weto91/boox-calendar-app/releases/latest)
-   from the tablet's browser.
-2. If BooxOS asks, allow the browser to install apps from unknown sources.
+There are no published APKs of this version: build it from the code (see
+[For developers](#for-developers)). The downloads of the original project do
+**not** include these changes.
+
+**It does not install over the original app**: it has the same package name and
+a different signature, so the original must be uninstalled first, and that
+deletes whatever is only on the tablet. Check before that your notes are in
+Drive; handwriting attached to events and tasks is never uploaded.
+
+1. Create your own Google client ID ([`docs/SETUP_GOOGLE.md`](docs/SETUP_GOOGLE.md));
+   without it the app works locally but does not sync.
+2. Build the APK and install it on the tablet.
 3. Open the app → Settings → **Connect my Google account**. The browser opens;
    pick your account and accept the permissions.
 4. Settings → Notes in Google Drive → **Enable**: the app creates the folder
@@ -64,8 +96,9 @@ to read the `noteTemplate` folder, which lives outside the app. Nothing else
 is read from the storage.
 
 Data lives only on the tablet and in your Google account. There are no
-third-party servers, no analytics, no advertising. Details in the
-[privacy policy](docs/privacidad.md).
+third-party servers, no analytics, no advertising. The
+[privacy policy](docs/privacidad.md) in this repository, and the links inside
+the app, are still those of the original project.
 
 ---
 
@@ -85,8 +118,8 @@ third-party servers, no analytics, no advertising. Details in the
    Full steps in [`docs/SETUP_GOOGLE.md`](docs/SETUP_GOOGLE.md). Without a
    client ID the app builds and runs locally, but does not sync.
 3. **Build and install**: `./gradlew installDebug`.
-4. **Publish a release**: [`docs/RELEASE.md`](docs/RELEASE.md) (signing key,
-   release client ID, `v*` tag and GitHub Actions).
+4. [`docs/RELEASE.md`](docs/RELEASE.md) describes how the original project
+   publishes its releases; it is not set up here.
 
 The Onyx SDK is downloaded from Boox's Maven repository, declared in
 `settings.gradle.kts`. Device notes in
@@ -410,10 +443,14 @@ midnight; the RFC 3339 round trip and task due dates (the case that shifts
 tasks one day in any zone west of Greenwich); the month grid with 4, 5 and 6
 weeks; and the task-list sections.
 
-GitHub Actions builds every push and runs these tests (`.github/workflows/build.yml`).
+The conflict rule and the alerts are covered too. The full synchronisation with
+Google is not: it needs testing by hand.
 
 ---
 
-## Licence
+## Credits and licence
 
-MIT. See [`LICENSE`](LICENSE).
+Created by [Álvaro Rubio Adán](https://github.com/weto91/boox-calendar-app).
+Modifications by [Alejandro](https://github.com/alejandrovillap), made with the
+help of Claude Code. Published under the [MIT licence](LICENSE), like the
+original.
