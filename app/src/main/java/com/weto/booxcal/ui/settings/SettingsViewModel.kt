@@ -116,7 +116,7 @@ class SettingsViewModel(
     // --- Notas en Google Drive -----------------------------------------------
 
     /**
-     * La carpeta de la app en Drive («Calendario Boox», en «Mi unidad»),
+     * La carpeta de la app en Drive («BooxCal», en «Mi unidad»),
      * creada si no existe. Con `drive.file` la app solo ve lo que ella crea,
      * así que la carpeta es suya o no es: no hay nada que elegir.
      */
@@ -240,6 +240,6 @@ class SettingsViewModel(
     }
 
     private companion object {
-        const val APP_FOLDER = "Calendario Boox"
+        const val APP_FOLDER = "BooxCal"
     }
 }

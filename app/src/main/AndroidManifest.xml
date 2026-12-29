@@ -72,7 +72,7 @@
             android:label="@string/widget_today_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.weto.booxcal.widget.REFRESH" />
+                <action android:name="${applicationId}.widget.REFRESH" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -85,7 +85,7 @@
             android:label="@string/widget_week_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.weto.booxcal.widget.REFRESH" />
+                <action android:name="${applicationId}.widget.REFRESH" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -98,7 +98,7 @@
             android:label="@string/widget_agenda_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.weto.booxcal.widget.REFRESH" />
+                <action android:name="${applicationId}.widget.REFRESH" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -111,7 +111,7 @@
             android:label="@string/widget_notes_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.weto.booxcal.widget.REFRESH" />
+                <action android:name="${applicationId}.widget.REFRESH" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -124,7 +124,7 @@
             android:label="@string/widget_search_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.weto.booxcal.widget.REFRESH" />
+                <action android:name="${applicationId}.widget.REFRESH" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

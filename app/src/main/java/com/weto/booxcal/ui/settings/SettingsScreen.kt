@@ -303,7 +303,7 @@ fun SettingsScreen(
             // the name in italics as well.
             Text(
                 text = buildAnnotatedString {
-                    append("Boox Calendar by ")
+                    append("BooxCal · ${stringResource(R.string.settings_based_on)} ")
                     withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append("Álvaro Rubio Adán") }
                     append(" · ${stringResource(R.string.settings_version, BuildConfig.VERSION_NAME)}")
                 },
@@ -474,7 +474,7 @@ private fun LanguageCard(current: String, onSelect: (String) -> Unit) {
 private fun AboutCard(onOpen: (String) -> Unit) {
     SettingsCard(stringResource(R.string.settings_about)) {
         Text(
-            text = "Boox Calendar ${BuildConfig.VERSION_NAME}",
+            text = "BooxCal ${BuildConfig.VERSION_NAME}",
             style = MaterialTheme.typography.titleMedium,
             color = Eink.Black,
         )

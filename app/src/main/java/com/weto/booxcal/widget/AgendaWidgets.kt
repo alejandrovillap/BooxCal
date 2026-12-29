@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.util.Log
 import android.util.SizeF
 import android.widget.RemoteViews
+import com.weto.booxcal.BuildConfig
 import com.weto.booxcal.MainActivity
 import com.weto.booxcal.di.Graph
 import com.weto.booxcal.domain.model.CalendarViewMode
@@ -30,10 +31,10 @@ private const val TAG = "AgendaWidgets"
  * el evento, el recordatorio, la nota, el día o el buscador.
  */
 object AgendaWidgets {
-    const val ACTION_REFRESH = "com.weto.booxcal.widget.REFRESH"
+    const val ACTION_REFRESH = BuildConfig.APPLICATION_ID + ".widget.REFRESH"
 
     /** Extra con el que la app abre directamente una ruta (ver `MainActivity`). */
-    const val EXTRA_ROUTE = "com.weto.booxcal.widget.ROUTE"
+    const val EXTRA_ROUTE = BuildConfig.APPLICATION_ID + ".widget.ROUTE"
 
     /** Repinta todos los widgets colocados, de todos los tipos. */
     fun refresh(context: Context) {
@@ -67,8 +68,9 @@ object AgendaWidgets {
         }
     }
 
+    /** El paquete de las clases no es el identificador de la app: `context.packageName` no vale. */
     fun component(context: Context, kind: WidgetKind): ComponentName =
-        ComponentName(context, "${context.packageName}.widget.${kind.providerName}")
+        ComponentName(context, "com.weto.booxcal.widget.${kind.providerName}")
 
     /** Un aviso pasada la medianoche, para cambiar de día. Inexacto: no hace falta permiso. */
     fun scheduleMidnight(context: Context) {

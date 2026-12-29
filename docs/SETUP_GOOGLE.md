@@ -17,19 +17,17 @@ same code will serve the day CalDAV or Microsoft come in.
 
 ## 2. Consent screen (Google Auth Platform)
 
-- **Branding**: app name "Boox Calendar", support e-mail, logo
-  (`docs/logo.png`), home page
-  `https://wetoteca.duckdns.org/booxcalendar/`, privacy policy and terms
-  `https://wetoteca.duckdns.org/booxcalendar/privacidad.html`, authorised
-  domain `wetoteca.duckdns.org`. The domain must be verified in Google Search
-  Console as a **Domain property** (DNS TXT record); a URL-prefix property is
+- **Branding**: app name "BooxCal", support e-mail and logo. For
+  personal use that is enough. To have Google verify the app it also needs a
+  home page and a privacy policy on a domain of your own, verified in Google
+  Search Console as a **Domain property** (DNS TXT record); a URL-prefix property is
   not enough, and shared domains such as `github.io` cannot be verified that
   way.
 - **Data access** (scopes):
   - `https://www.googleapis.com/auth/calendar`
   - `https://www.googleapis.com/auth/tasks`
   - `https://www.googleapis.com/auth/drive.file` (only what the app creates:
-    its "Calendario Boox" folder and its PDFs. A PDF from another app enters
+    its "BooxCal" folder and its PDFs. A PDF from another app enters
     through **Import** in the notebook, which copies it to that folder. It is
     the scope Google accepts without a security assessment.)
 - **Audience**: *In production*. Verification for the sensitive scopes
@@ -50,7 +48,7 @@ same code will serve the day CalDAV or Microsoft come in.
 **Google Auth Platform → Clients → Create client**:
 
 - Application type: **Android**
-- Package name: `com.weto.booxcal`
+- Package name: `com.alejandrovillap.booxcal`
 - SHA-1 fingerprint of the signing certificate.
 
 For the debug key:
@@ -125,12 +123,12 @@ read: check it is at the repository root, not inside `app/`.
 ## 6. Notes in Google Drive
 
 **Settings → Notes in Google Drive → Enable** creates (or reuses) the folder
-"Calendario Boox" in "My Drive". With `drive.file` the app cannot list the
+"BooxCal" in "My Drive". With `drive.file` the app cannot list the
 user's folders, so there is nothing to choose; the folder can be renamed or
 moved in Drive afterwards, the app tracks it by id. From then on:
 
 - Every notebook note is uploaded as an **editable vector PDF** to the mirror
-  of its folder: `Calendario Boox/NOTAS DEL DÍA/2026-01-25/Nota ….pdf`. The
+  of its folder: `BooxCal/NOTAS DEL DÍA/2026-01-25/Nota ….pdf`. The
   PDF embeds the notebook, so it comes back exact.
 - **Import** in the notebook opens the system file picker (the user's Drive if
   the Drive app is installed, local storage, USB…). Each chosen PDF is copied

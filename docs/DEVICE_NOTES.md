@@ -99,7 +99,7 @@ adb logcat -s PenCanvasView:* EinkRefresh:* SyncEngine:* SyncWorker:* \
               GoogleAuthManager:* InkRecognizer:*
 
 # Estado de WorkManager
-adb shell dumpsys jobscheduler | grep -A5 com.weto.booxcal
+adb shell dumpsys jobscheduler | grep -A5 com.alejandrovillap.booxcal
 ```
 
 Síntomas y dónde mirar:

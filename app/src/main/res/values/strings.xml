@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- English: the default language. Spanish lives in values-es. Date patterns are here too, so the shape of a date follows the language. -->
 <resources>
-    <string name="app_name">Boox Calendar</string>
+    <string name="app_name">BooxCal</string>
     <string name="widget_today_label">Calendar · Today</string>
     <string name="widget_today_desc">Today\'s events and reminders</string>
     <string name="widget_week_label">Calendar · Week</string>
@@ -406,13 +406,14 @@
     <string name="settings_connect_hint">The browser opens: choose your account and accept the permissions. It is done once.</string>
     <string name="settings_connect_button">Connect my Google account</string>
     <string name="settings_power_title">Exclude this app from power optimisation</string>
-    <string name="settings_power_text">System settings → Power → App optimisation → turn it off for Boox Calendar. Otherwise BooxOS stops background sync.</string>
+    <string name="settings_power_text">System settings → Power → App optimisation → turn it off for BooxCal. Otherwise BooxOS stops background sync.</string>
     <string name="settings_understood">Understood</string>
     <string name="settings_defaults">Defaults when creating</string>
     <string name="settings_default_calendar">Calendar for a new event</string>
     <string name="settings_primary_calendar">Primary calendar</string>
     <string name="settings_default_list">List for a new reminder</string>
     <string name="settings_first_list">First list</string>
+    <string name="settings_based_on">based on Boox Calendar by</string>
     <string name="settings_about">About</string>
     <string name="settings_about_text">Calendar, reminders and handwritten notes for Onyx Boox tablets, with your Google account. Your data lives only on this tablet and in your Google account.</string>
     <string name="settings_privacy_policy">Privacy policy</string>

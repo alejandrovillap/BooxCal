@@ -1,5 +1,8 @@
 # Publishing a release
 
+> How the **original project**, Boox Calendar, publishes its versions. Kept for
+> reference: none of it is set up for BooxCal.
+
 There are two repositories:
 
 - **Private** (`weto91/boox-calendar`): where development happens. Nothing

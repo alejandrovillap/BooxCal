@@ -63,10 +63,10 @@ There are no published APKs of this version: build it from the code (see
 [For developers](#for-developers)). The downloads of the original project do
 **not** include these changes.
 
-**It does not install over the original app**: it has the same package name and
-a different signature, so the original must be uninstalled first, and that
-deletes whatever is only on the tablet. Check before that your notes are in
-Drive; handwriting attached to events and tasks is never uploaded.
+**It installs alongside the original app**, with its own identifier
+(`com.alejandrovillap.booxcal`) and its own Drive folder, so there is no need to
+uninstall anything. The two do not share notes: to bring some over, use
+**Import** with their PDFs.
 
 1. Create your own Google client ID ([`docs/SETUP_GOOGLE.md`](docs/SETUP_GOOGLE.md));
    without it the app works locally but does not sync.
@@ -74,7 +74,7 @@ Drive; handwriting attached to events and tasks is never uploaded.
 3. Open the app → Settings → **Connect my Google account**. The browser opens;
    pick your account and accept the permissions.
 4. Settings → Notes in Google Drive → **Enable**: the app creates the folder
-   "Calendario Boox" in your Drive.
+   "BooxCal" in your Drive.
 5. Exclude the app from BooxOS power optimisation so it can sync in the
    background. The app itself reminds you.
 6. Optional, for page templates: create the folder `noteTemplate` in the
@@ -87,7 +87,7 @@ Drive; handwriting attached to events and tasks is never uploaded.
 |---|---|
 | Google Calendar | Reading and writing your events. |
 | Google Tasks | Reading and writing your reminders. |
-| Google Drive (app files only) | Storing your notes as PDF in the "Calendario Boox" folder. It cannot see the rest of your Drive. |
+| Google Drive (app files only) | Storing your notes as PDF in the "BooxCal" folder. It cannot see the rest of your Drive. |
 | Account e-mail | Showing which account is connected. |
 
 On the tablet it also asks for file access ("All files access" on Android 11
@@ -96,9 +96,8 @@ to read the `noteTemplate` folder, which lives outside the app. Nothing else
 is read from the storage.
 
 Data lives only on the tablet and in your Google account. There are no
-third-party servers, no analytics, no advertising. The
-[privacy policy](docs/privacidad.md) in this repository, and the links inside
-the app, are still those of the original project.
+third-party servers, no analytics, no advertising. Details in the
+[privacy policy](docs/privacidad.md).
 
 ---
 
@@ -266,7 +265,7 @@ twice on the server.
 ### Notes in Google Drive
 
 `data/sync/NoteDriveSync.kt`. The app asks for the `drive.file` scope, so it
-only sees files it created itself. It creates the folder "Calendario Boox" in
+only sees files it created itself. It creates the folder "BooxCal" in
 the user's Drive and mirrors the notebook's folder tree under it. Each note is
 a PDF that embeds the notebook (strokes, texts, page backgrounds) and renders
 as Boox's NeoPdf format, so it can also be opened and annotated in Boox Notes.

@@ -35,7 +35,7 @@ fun redirectSchemeFor(clientId: String): String =
         "com.googleusercontent.apps." + clientId.removeSuffix(".apps.googleusercontent.com")
     } else {
         // Placeholder para que el manifest compile sin credenciales configuradas.
-        "com.weto.booxcal.unconfigured"
+        "com.alejandrovillap.booxcal.unconfigured"
     }
 
 val oauthRedirectScheme: String = redirectSchemeFor(oauthClientId)
@@ -54,7 +54,9 @@ android {
     compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {
-        applicationId = "com.weto.booxcal"
+        // Propio, para convivir con la app original. El paquete del código
+        // (namespace) sigue siendo el suyo: así se pueden traer sus cambios.
+        applicationId = "com.alejandrovillap.booxcal"
         // The Note Air 5C runs Android 15 (SDK 35) with its current firmware.
         // 26 leaves room for older Onyx devices and gives native java.time
         // without desugaring.

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Español. Los patrones de fecha también van aquí: la forma de la fecha sigue al idioma. -->
 <resources>
-    <string name="app_name">Boox Calendar</string>
+    <string name="app_name">BooxCal</string>
     <string name="widget_today_label">Calendario · Hoy</string>
     <string name="widget_today_desc">Los eventos y recordatorios de hoy</string>
     <string name="widget_week_label">Calendario · Semana</string>
@@ -406,13 +406,14 @@
     <string name="settings_connect_hint">Se abre el navegador: elige tu cuenta y acepta los permisos. Se hace una sola vez.</string>
     <string name="settings_connect_button">Conectar mi cuenta de Google</string>
     <string name="settings_power_title">Excluye esta app de la optimización de energía</string>
-    <string name="settings_power_text">Ajustes del sistema → Energía → Optimización de apps → desactívala para Boox Calendar. Si no, BooxOS detiene la sincronización en segundo plano.</string>
+    <string name="settings_power_text">Ajustes del sistema → Energía → Optimización de apps → desactívala para BooxCal. Si no, BooxOS detiene la sincronización en segundo plano.</string>
     <string name="settings_understood">Entendido</string>
     <string name="settings_defaults">Al crear, por defecto</string>
     <string name="settings_default_calendar">Calendario del evento nuevo</string>
     <string name="settings_primary_calendar">El principal</string>
     <string name="settings_default_list">Lista del recordatorio nuevo</string>
     <string name="settings_first_list">La primera</string>
+    <string name="settings_based_on">basada en Boox Calendar, de</string>
     <string name="settings_about">Acerca de</string>
     <string name="settings_about_text">Calendario, recordatorios y notas a mano para tabletas Onyx Boox, con tu cuenta de Google. Tus datos están solo en esta tablet y en tu cuenta de Google.</string>
     <string name="settings_privacy_policy">Política de privacidad</string>
