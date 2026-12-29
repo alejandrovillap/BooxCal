@@ -153,7 +153,8 @@ fun EventEditorScreen(
                 EditorNotice(stringResource(R.string.event_no_calendar))
             } else {
                 ChoiceFlow {
-                    form.calendars.forEach { calendar ->
+                    // Google no deja mudar una sola repetición de una serie.
+                    form.calendars.filter { !form.isRecurringInstance || it.id == form.calendarId }.forEach { calendar ->
                         ColorChoice(
                             label = calendar.name,
                             color = EinkPalette.forArgb(calendar.colorArgb),
@@ -170,7 +171,7 @@ fun EventEditorScreen(
                 REMINDER_OPTIONS.forEach { option ->
                     EinkButton(
                         label = stringResource(option.label),
-                        onClick = { viewModel.update { it.copy(reminderMinutes = option.minutes) } },
+                        onClick = { viewModel.update { it.copy(reminderMinutes = option.minutes, reminderChosen = true) } },
                         selected = form.reminderMinutes == option.minutes,
                     )
                 }

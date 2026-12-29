@@ -337,7 +337,7 @@ private fun EventTab(
             selected = form.reminderMinutes,
             onDismiss = { picker = null },
             onPick = { minutes ->
-                viewModel.update { it.copy(reminderMinutes = minutes) }
+                viewModel.update { it.copy(reminderMinutes = minutes, reminderChosen = true) }
                 picker = null
             },
         )

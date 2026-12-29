@@ -470,6 +470,7 @@
     <string name="sync_summary_purged"> · %1$d hidden</string>
     <string name="sync_summary_conflicts"> · %1$d conflict(s)</string>
     <string name="sync_conflict_deleted_remotely">“%1$s” was deleted on the server but has local changes</string>
+    <string name="sync_conflict_remote_used">“%1$s”: the server version, more recent, replaces the local one</string>
     <string name="sync_conflict_local_kept">“%1$s”: the local version, more recent, is kept</string>
     <string name="ocr_language_unsupported">Handwriting recognition does not support the language “%1$s”</string>
     <string name="ocr_model_missing">Model not downloaded</string>

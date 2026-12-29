@@ -198,21 +198,32 @@ real zone. It is a pure function and has tests.
 
 ### Synchronisation
 
-Per collection, in this order: **push first, then pull**. The other way round,
-an unpushed local change would be overwritten by the server's version before
-having a chance to travel.
+Per collection, in this order: **pull first, then push**. The other way round,
+a push would overwrite whatever had changed on the server without ever seeing
+it.
 
-Conflicts: the most recent `updated` wins. Since pushing comes before pulling,
-by the time we pull the only dirty rows are the ones whose push failed; there
-the timestamps are compared and the conflict is recorded and shown in
-Settings.
+Conflicts: the most recent `updated` wins (`data/sync/ConflictPolicy.kt`, a
+pure function with tests). A row with pending changes is only replaced if the
+server's version is newer; either way the conflict is recorded and shown in
+Settings. A row edited while its previous version was being pushed stays
+pending.
+
+An entry moved to another calendar or list is moved on the server too, which
+keeps what this app does not know about (guests, video call). An entry the
+server rejects does not stop the rest.
 
 Deletions are logical (`deleted = 1`): the row survives until the backend
 confirms, because if it were deleted first the sync would not know what to
 delete there.
 
-An expired `syncToken` (HTTP 410) rebuilds that collection from scratch,
-keeping the rows with pending local changes.
+An expired `syncToken` (HTTP 410) pulls that collection again in full and then
+removes what did not come back, so the surviving rows keep their handwriting.
+
+Alerts are only sent when they are changed here: otherwise an e-mail alert, or
+a second one, would be lost when editing the title.
+
+Disconnecting the account moves the handwriting attached to events and tasks
+to the notebook, tagged "recuperado".
 
 A single sync pass runs at a time (a mutex in `SyncEngine`): WorkManager
 schedules the periodic, "now" and "soon" passes as separate jobs and can run
@@ -229,6 +240,10 @@ as Boox's NeoPdf format, so it can also be opened and annotated in Boox Notes.
 PDFs from other apps enter through **Import** in the notebook: they are copied
 to the app folder, each page is kept as a background image plus its typed text,
 and the note is owned by the app (editable, movable, deletable).
+
+A note is removed from the tablet only when its PDF is in Drive's trash and it
+has no unsent changes. A file Drive does not know may belong to another
+account, so its note stays.
 
 ### Retention of completed tasks (§9)
 

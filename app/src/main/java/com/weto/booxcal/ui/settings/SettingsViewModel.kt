@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.weto.booxcal.data.local.AppDatabase
 import com.weto.booxcal.data.local.entity.CalendarEntity
+import com.weto.booxcal.data.local.entity.InkNoteEntity
 import com.weto.booxcal.data.local.entity.TaskListEntity
 import com.weto.booxcal.data.remote.google.GoogleAuthManager
 import com.weto.booxcal.data.remote.google.GoogleBackend
@@ -151,7 +152,10 @@ class SettingsViewModel(
             local.value = local.value.copy(hasDriveScope = false)
             syncScheduler.cancelAll()
             // Se borran las colecciones del backend y, en cascada, sus eventos
-            // y tareas. Las notas manuscritas no: son solo locales.
+            // y tareas. Las notas manuscritas no: son solo locales, y las que
+            // colgaban de un evento o una tarea pasan antes al cuaderno.
+            database.inkNoteDao().rescueEventInk(GoogleBackend.BACKEND_ID, emptyList(), InkNoteEntity.TAG_RESCUED)
+            database.inkNoteDao().rescueTaskInk(GoogleBackend.BACKEND_ID, emptyList(), InkNoteEntity.TAG_RESCUED)
             database.calendarDao().deleteAllForBackend(GoogleBackend.BACKEND_ID)
             database.taskListDao().deleteAllForBackend(GoogleBackend.BACKEND_ID)
             database.syncMapDao().deleteAllForBackend(GoogleBackend.BACKEND_ID)

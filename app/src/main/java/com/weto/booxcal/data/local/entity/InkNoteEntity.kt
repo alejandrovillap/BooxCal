@@ -88,6 +88,9 @@ data class InkNoteEntity(
         const val TAG_DAY_NOTE = "Nota del día"
         const val TAG_IMPORTED = "importado"
 
+        /** Trazo de un evento o tarea que dejó de estar en la tablet. */
+        const val TAG_RESCUED = "recuperado"
+
         /** Separa las páginas dentro de `recognizedText`: así la búsqueda sabe en cuál está lo hallado. */
         const val PAGE_BREAK = '\u000C'
 

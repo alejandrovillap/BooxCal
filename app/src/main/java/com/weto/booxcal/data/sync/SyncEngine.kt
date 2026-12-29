@@ -2,16 +2,20 @@ package com.weto.booxcal.data.sync
 
 import android.graphics.Color
 import android.util.Log
+import androidx.room.withTransaction
 import com.weto.booxcal.data.local.AppDatabase
 import com.weto.booxcal.data.local.LocalCollections
 import com.weto.booxcal.data.local.entity.CalendarEntity
 import com.weto.booxcal.data.local.entity.EventEntity
+import com.weto.booxcal.data.local.entity.InkNoteEntity
 import com.weto.booxcal.data.local.entity.SyncEntityType
 import com.weto.booxcal.data.local.entity.SyncMapEntity
 import com.weto.booxcal.data.local.entity.TaskEntity
 import com.weto.booxcal.data.local.entity.TaskListEntity
 import com.weto.booxcal.data.remote.BackendAuthException
 import com.weto.booxcal.data.remote.RemoteEvent
+import com.weto.booxcal.data.remote.RemoteNotFoundException
+import com.weto.booxcal.data.remote.RemoteRejectedException
 import com.weto.booxcal.data.remote.RemoteTask
 import com.weto.booxcal.data.remote.SyncBackend
 import com.weto.booxcal.data.remote.SyncCursor
@@ -19,6 +23,7 @@ import com.weto.booxcal.data.remote.SyncCursorExpiredException
 import com.weto.booxcal.data.remote.TimeWindow
 import com.weto.booxcal.data.repository.TaskRepository
 import com.weto.booxcal.data.settings.SettingsStore
+import com.weto.booxcal.domain.model.ReminderCodec
 import com.weto.booxcal.util.MILLIS_PER_DAY
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -60,13 +65,10 @@ data class SyncOutcome(
 /**
  * Motor de sincronización, agnóstico de backend.
  *
- * Orden por colección: **primero subir, luego bajar**. Al revés, un cambio
- * local sin subir sería pisado por la versión del servidor antes de haber
- * tenido ocasión de viajar.
- *
- * Conflictos: gana el `updated` más reciente. Como se sube antes de bajar, al
- * llegar a la bajada solo quedan sucias las filas cuya subida falló; ahí sí se
- * compara marca de tiempo y se registra el conflicto.
+ * Orden por colección: **primero bajar, luego subir**. Una fila con cambios
+ * pendientes no se pisa a ciegas: [resolveRemote] compara fechas y gana la
+ * versión más reciente. Al revés, la subida sobrescribiría lo que hubiera
+ * cambiado en el servidor sin llegar a verlo.
  *
  * Una pasada cada vez. WorkManager lanza la periódica, la de «ahora» y la de
  * «en un momento» como trabajos distintos y puede ejecutarlos a la vez; dos
@@ -85,6 +87,7 @@ class SyncEngine(
     private val eventDao = db.eventDao()
     private val taskDao = db.taskDao()
     private val syncMapDao = db.syncMapDao()
+    private val inkNoteDao = db.inkNoteDao()
 
     private val running = Mutex()
 
@@ -193,6 +196,7 @@ class SyncEngine(
 
     private suspend fun reconcileCalendars(backend: SyncBackend) {
         val remote = backend.listCalendars()
+        inkNoteDao.rescueEventInk(backend.id, remote.map { it.remoteId }, InkNoteEntity.TAG_RESCUED)
         if (remote.isEmpty()) {
             calendarDao.deleteAllForBackend(backend.id)
             return
@@ -228,6 +232,7 @@ class SyncEngine(
 
     private suspend fun reconcileTaskLists(backend: SyncBackend) {
         val remote = backend.listTaskLists()
+        inkNoteDao.rescueTaskInk(backend.id, remote.map { it.remoteId }, InkNoteEntity.TAG_RESCUED)
         if (remote.isEmpty()) {
             taskListDao.deleteAllForBackend(backend.id)
             return
@@ -258,54 +263,92 @@ class SyncEngine(
         calendar: CalendarEntity,
         window: TimeWindow,
     ): SyncOutcome {
-        val pushed = if (calendar.isWritable) pushEvents(backend, calendar) else 0
         val (pulled, conflicts) = pullEvents(backend, calendar, window)
-        return SyncOutcome(pushed = pushed, pulled = pulled, conflicts = conflicts)
+        val pushed = if (calendar.isWritable) pushEvents(backend, calendar) else SyncOutcome()
+        return pushed + SyncOutcome(pulled = pulled, conflicts = conflicts)
     }
 
-    private suspend fun pushEvents(backend: SyncBackend, calendar: CalendarEntity): Int {
+    /** Un elemento que el servidor rechaza no impide subir los demás. */
+    private suspend fun pushEvents(backend: SyncBackend, calendar: CalendarEntity): SyncOutcome {
         var count = 0
+        var error: String? = null
         for (event in eventDao.getPending(calendar.id)) {
-            val mapping = syncMapDao.forLocal(SyncEntityType.EVENT, event.id, backend.id)
-            when {
-                event.deleted -> {
-                    mapping?.let { backend.deleteEvent(calendar.remoteId, it.remoteId) }
-                    eventDao.deleteRow(event.id)
-                    syncMapDao.deleteAllForLocal(SyncEntityType.EVENT, event.id)
-                }
-
-                mapping == null -> {
-                    val created = backend.createEvent(calendar.remoteId, event.toRemote(null))
-                    val remoteId = created.remoteId ?: continue
-                    syncMapDao.upsert(
-                        SyncMapEntity(
-                            entityType = SyncEntityType.EVENT,
-                            localId = event.id,
-                            backendId = backend.id,
-                            remoteId = remoteId,
-                            etag = created.etag,
-                            lastSyncedAt = now(),
-                        )
-                    )
-                    eventDao.update(
-                        event.copy(dirty = false, updatedAt = created.updatedAtMillis.orNow())
-                    )
-                }
-
-                else -> {
-                    val updated =
-                        backend.updateEvent(calendar.remoteId, event.toRemote(mapping.remoteId))
-                    syncMapDao.upsert(
-                        mapping.copy(etag = updated.etag, lastSyncedAt = now())
-                    )
-                    eventDao.update(
-                        event.copy(dirty = false, updatedAt = updated.updatedAtMillis.orNow())
-                    )
-                }
+            try {
+                if (pushEvent(backend, calendar, event)) count++
+            } catch (e: RemoteRejectedException) {
+                Log.w(TAG, "event ${event.id} rechazado", e)
+                error = error ?: "${event.title}: ${e.message}"
+            } catch (e: RemoteNotFoundException) {
+                Log.w(TAG, "event ${event.id} no encontrado", e)
+                error = error ?: "${event.title}: ${e.message}"
             }
-            count++
         }
-        return count
+        return SyncOutcome(pushed = count, error = error)
+    }
+
+    private suspend fun pushEvent(backend: SyncBackend, calendar: CalendarEntity, event: EventEntity): Boolean {
+        val mapping = syncMapDao.forLocal(SyncEntityType.EVENT, event.id, backend.id)
+        if (event.deleted) {
+            mapping?.let { backend.deleteEvent(calendar.remoteId, it.remoteId) }
+            eventDao.deleteRow(event.id)
+            syncMapDao.deleteAllForLocal(SyncEntityType.EVENT, event.id)
+            return true
+        }
+
+        val saved =
+            if (mapping == null) backend.createEvent(calendar.remoteId, event.toRemote(null))
+            else updateEvent(backend, calendar, event, mapping.remoteId)
+        val remoteId = saved.remoteId ?: return false
+
+        val stillHere = db.withTransaction {
+            if (eventDao.getById(event.id) == null) return@withTransaction false
+            syncMapDao.upsert(
+                (mapping ?: SyncMapEntity(
+                    entityType = SyncEntityType.EVENT,
+                    localId = event.id,
+                    backendId = backend.id,
+                    remoteId = remoteId,
+                )).copy(remoteId = remoteId, etag = saved.etag, lastSyncedAt = now())
+            )
+            eventDao.markPushed(event.id, pushedAt = event.updatedAt, syncedAt = saved.updatedAtMillis.orNow())
+            true
+        }
+        // Se borró aquí mientras se creaba allí, cuando aún no había
+        // correspondencia que avisara de que tocaba borrarlo también allí.
+        if (!stillHere) backend.deleteEvent(calendar.remoteId, remoteId)
+        return true
+    }
+
+    /**
+     * Actualiza en el servidor. Si allí no está en esta colección, es que aquí
+     * se mudó: se busca en las demás y se muda también. Si no está en ninguna,
+     * se borró, y como aquí tiene cambios se vuelve a crear.
+     */
+    private suspend fun updateEvent(
+        backend: SyncBackend,
+        calendar: CalendarEntity,
+        event: EventEntity,
+        remoteId: String,
+    ): RemoteEvent {
+        // Un rechazo (403…) no se investiga: el mismo id puede estar en dos
+        // calendarios del usuario, y se mudaría la copia que no es.
+        try {
+            return backend.updateEvent(calendar.remoteId, event.toRemote(remoteId))
+        } catch (e: RemoteNotFoundException) {
+            Log.i(TAG, "event ${event.id} no está en ${calendar.name}; se busca en los demás")
+        }
+
+        val others = calendarDao.getAll().filter { it.isWritable }
+            .filter { it.backendId == backend.id && it.id != calendar.id }
+        for (origin in others) {
+            val moved = try {
+                backend.moveEvent(origin.remoteId, calendar.remoteId, remoteId)
+            } catch (e: RemoteNotFoundException) {
+                continue
+            }
+            return backend.updateEvent(calendar.remoteId, event.toRemote(moved.remoteId ?: remoteId))
+        }
+        return backend.createEvent(calendar.remoteId, event.toRemote(null))
     }
 
     private suspend fun pullEvents(
@@ -314,23 +357,48 @@ class SyncEngine(
         window: TimeWindow,
     ): Pair<Int, List<String>> {
         val cursor = calendar.syncToken?.let { SyncCursor(token = it) }
+        var full = cursor == null
         val page = try {
             backend.pullEvents(calendar.remoteId, cursor, window)
         } catch (e: SyncCursorExpiredException) {
             Log.i(TAG, "Cursor caducado en ${calendar.name}; se reconstruye")
-            eventDao.deleteCleanRows(calendar.id)
-            syncMapDao.deleteOrphanEventEntries()
-            calendarDao.setSyncState(calendar.id, null, now())
+            full = true
             backend.pullEvents(calendar.remoteId, null, window)
         }
 
         val conflicts = mutableListOf<String>()
         var applied = 0
         for (remote in page.items) {
-            if (applyRemoteEvent(backend, calendar, remote, conflicts)) applied++
+            // En una transacción: entre leer la fila y escribirla no puede
+            // colarse una edición del usuario.
+            val changed = db.withTransaction { applyRemoteEvent(backend, calendar, remote, conflicts) }
+            if (changed) applied++
         }
+        if (full) removeMissingEvents(backend, calendar, page.items.mapNotNullTo(mutableSetOf<String>()) { it.remoteId }, window)
         calendarDao.setSyncState(calendar.id, page.nextCursor?.token, now())
         return applied to conflicts
+    }
+
+    /**
+     * Tras una bajada completa, lo que no ha venido ya no existe allí. Se quita
+     * después de bajar y no antes: vaciar primero perdería el enlace de cada
+     * fila con su trazo manuscrito. Lo que cae fuera de la ventana no
+     * se ha preguntado, así que si tiene trazo se conserva.
+     */
+    private suspend fun removeMissingEvents(
+        backend: SyncBackend,
+        calendar: CalendarEntity,
+        seen: Set<String>,
+        window: TimeWindow,
+    ) = db.withTransaction {
+        for (event in eventDao.getClean(calendar.id)) {
+            val mapping = syncMapDao.forLocal(SyncEntityType.EVENT, event.id, backend.id)
+            if (mapping != null && mapping.remoteId in seen) continue
+            val asked = event.endMillis > window.fromMillis && event.startMillis < window.toMillis
+            if (!asked && event.inkNoteId != null) continue
+            eventDao.deleteRow(event.id)
+        }
+        syncMapDao.deleteOrphanEventEntries()
     }
 
     private suspend fun applyRemoteEvent(
@@ -342,58 +410,45 @@ class SyncEngine(
         val remoteId = remote.remoteId ?: return false
         val mapping = syncMapDao.forRemote(backend.id, SyncEntityType.EVENT, remoteId)
         val local = mapping?.let { eventDao.getById(it.localId) }
+        val action = resolveRemote(
+            local = local?.let { LocalState(it.dirty, it.deleted, it.updatedAt, it.calendarId == calendar.id) },
+            remoteDeleted = remote.deleted,
+            remoteUpdatedAt = remote.updatedAtMillis,
+            sameVersion = remote.etag != null && remote.etag == mapping?.etag,
+        )
 
-        if (remote.deleted) {
-            if (local == null) return false
-            if (local.dirty) {
-                // Borrado allí, editado aquí. La edición local es lo único que
-                // queda: se conserva y se volverá a crear en la próxima subida.
+        if (local == null) {
+            if (action != RemoteAction.INSERT) return false
+            insertRemoteEvent(backend, calendar, remote, remoteId)
+            return true
+        }
+
+        when (action) {
+            RemoteAction.IGNORE, RemoteAction.INSERT -> return false
+
+            RemoteAction.KEEP_LOCAL -> {
+                conflicts += Graph.appContext.getString(R.string.sync_conflict_local_kept, local.title)
+                return false
+            }
+
+            RemoteAction.DETACH -> {
                 conflicts += Graph.appContext.getString(R.string.sync_conflict_deleted_remotely, local.title)
                 syncMapDao.deleteAllForLocal(SyncEntityType.EVENT, local.id)
                 return false
             }
-            eventDao.deleteRow(local.id)
-            syncMapDao.deleteAllForLocal(SyncEntityType.EVENT, local.id)
-            return true
-        }
 
-        if (local == null) {
-            // Si ya hay una fila local igual, pendiente de subir y sin
-            // correspondencia, es esta misma: se creó en el servidor y la
-            // respuesta no llegó a apuntarse (red cortada, proceso matado).
-            // Se adopta en vez de duplicarla.
-            val twin = eventDao.getPending(calendar.id).firstOrNull { candidate ->
-                !candidate.deleted &&
-                    candidate.title == remote.title &&
-                    candidate.startMillis == remote.startMillis &&
-                    candidate.endMillis == remote.endMillis &&
-                    candidate.allDay == remote.allDay &&
-                    syncMapDao.forLocal(SyncEntityType.EVENT, candidate.id, backend.id) == null
+            RemoteAction.DELETE_LOCAL -> {
+                eventDao.deleteRow(local.id)
+                syncMapDao.deleteAllForLocal(SyncEntityType.EVENT, local.id)
+                return true
             }
-            val id = twin?.id ?: eventDao.insert(remote.toEntity(calendar.id))
-            if (twin != null) {
-                eventDao.update(
-                    remote.toEntity(calendar.id).copy(id = twin.id, inkNoteId = twin.inkNoteId, dirty = false, deleted = false)
-                )
-            }
-            syncMapDao.upsert(
-                SyncMapEntity(
-                    entityType = SyncEntityType.EVENT,
-                    localId = id,
-                    backendId = backend.id,
-                    remoteId = remoteId,
-                    etag = remote.etag,
-                    lastSyncedAt = now(),
-                )
-            )
-            return true
+
+            RemoteAction.APPLY -> Unit
         }
 
-        if (local.dirty && local.updatedAt > remote.updatedAtMillis) {
-            conflicts += Graph.appContext.getString(R.string.sync_conflict_local_kept, local.title)
-            return false
+        if (local.dirty) {
+            conflicts += Graph.appContext.getString(R.string.sync_conflict_remote_used, local.title)
         }
-
         eventDao.update(
             remote.toEntity(calendar.id).copy(
                 id = local.id,
@@ -408,54 +463,140 @@ class SyncEngine(
         return true
     }
 
+    private suspend fun insertRemoteEvent(
+        backend: SyncBackend,
+        calendar: CalendarEntity,
+        remote: RemoteEvent,
+        remoteId: String,
+    ) {
+        // Si ya hay una fila local igual, pendiente de subir y sin
+        // correspondencia, es esta misma: se creó en el servidor y la
+        // respuesta no llegó a apuntarse (red cortada, proceso matado).
+        // Se adopta en vez de duplicarla.
+        val twin = eventDao.getPending(calendar.id).firstOrNull { candidate ->
+            !candidate.deleted &&
+                candidate.title == remote.title &&
+                candidate.startMillis == remote.startMillis &&
+                candidate.endMillis == remote.endMillis &&
+                candidate.allDay == remote.allDay &&
+                syncMapDao.forLocal(SyncEntityType.EVENT, candidate.id, backend.id) == null
+        }
+        val id = twin?.id ?: eventDao.insert(remote.toEntity(calendar.id))
+        if (twin != null) {
+            eventDao.update(
+                remote.toEntity(calendar.id).copy(
+                    id = twin.id,
+                    inkNoteId = twin.inkNoteId,
+                    dirty = false,
+                    deleted = false,
+                )
+            )
+        }
+        syncMapDao.upsert(
+            SyncMapEntity(
+                entityType = SyncEntityType.EVENT,
+                localId = id,
+                backendId = backend.id,
+                remoteId = remoteId,
+                etag = remote.etag,
+                lastSyncedAt = now(),
+            )
+        )
+    }
+
     // --- Tareas -------------------------------------------------------------
 
     private suspend fun syncTaskList(backend: SyncBackend, list: TaskListEntity): SyncOutcome {
-        val pushed = pushTasks(backend, list)
         val (pulled, conflicts) = pullTasks(backend, list)
-        return SyncOutcome(pushed = pushed, pulled = pulled, conflicts = conflicts)
+        val pushed = pushTasks(backend, list)
+        return pushed + SyncOutcome(pulled = pulled, conflicts = conflicts)
     }
 
-    private suspend fun pushTasks(backend: SyncBackend, list: TaskListEntity): Int {
+    /** Un elemento que el servidor rechaza no impide subir los demás. */
+    private suspend fun pushTasks(backend: SyncBackend, list: TaskListEntity): SyncOutcome {
         var count = 0
+        var error: String? = null
         for (task in taskDao.getPending(list.id)) {
-            val mapping = syncMapDao.forLocal(SyncEntityType.TASK, task.id, backend.id)
-            when {
-                task.deleted -> {
-                    mapping?.let { backend.deleteTask(list.remoteId, it.remoteId) }
-                    taskDao.deleteRow(task.id)
-                    syncMapDao.deleteAllForLocal(SyncEntityType.TASK, task.id)
-                }
-
-                mapping == null -> {
-                    val created = backend.createTask(list.remoteId, task.toRemote(null))
-                    val remoteId = created.remoteId ?: continue
-                    syncMapDao.upsert(
-                        SyncMapEntity(
-                            entityType = SyncEntityType.TASK,
-                            localId = task.id,
-                            backendId = backend.id,
-                            remoteId = remoteId,
-                            etag = created.etag,
-                            lastSyncedAt = now(),
-                        )
-                    )
-                    taskDao.update(
-                        task.copy(dirty = false, updatedAt = created.updatedAtMillis.orNow())
-                    )
-                }
-
-                else -> {
-                    val updated = backend.updateTask(list.remoteId, task.toRemote(mapping.remoteId))
-                    syncMapDao.upsert(mapping.copy(etag = updated.etag, lastSyncedAt = now()))
-                    taskDao.update(
-                        task.copy(dirty = false, updatedAt = updated.updatedAtMillis.orNow())
-                    )
-                }
+            try {
+                if (pushTask(backend, list, task)) count++
+            } catch (e: RemoteRejectedException) {
+                Log.w(TAG, "task ${task.id} rechazado", e)
+                error = error ?: "${task.title}: ${e.message}"
+            } catch (e: RemoteNotFoundException) {
+                Log.w(TAG, "task ${task.id} no encontrado", e)
+                error = error ?: "${task.title}: ${e.message}"
             }
-            count++
         }
-        return count
+        return SyncOutcome(pushed = count, error = error)
+    }
+
+    private suspend fun pushTask(backend: SyncBackend, list: TaskListEntity, task: TaskEntity): Boolean {
+        val mapping = syncMapDao.forLocal(SyncEntityType.TASK, task.id, backend.id)
+        if (task.deleted) {
+            mapping?.let { backend.deleteTask(list.remoteId, it.remoteId) }
+            taskDao.deleteRow(task.id)
+            syncMapDao.deleteAllForLocal(SyncEntityType.TASK, task.id)
+            return true
+        }
+
+        val saved =
+            if (mapping == null) backend.createTask(list.remoteId, task.toRemote(null))
+            else updateTask(backend, list, task, mapping.remoteId)
+        val remoteId = saved.remoteId ?: return false
+
+        val stillHere = db.withTransaction {
+            if (taskDao.getById(task.id) == null) return@withTransaction false
+            syncMapDao.upsert(
+                (mapping ?: SyncMapEntity(
+                    entityType = SyncEntityType.TASK,
+                    localId = task.id,
+                    backendId = backend.id,
+                    remoteId = remoteId,
+                )).copy(remoteId = remoteId, etag = saved.etag, lastSyncedAt = now())
+            )
+            taskDao.markPushed(task.id, pushedAt = task.updatedAt, syncedAt = saved.updatedAtMillis.orNow())
+            true
+        }
+        // Se borró aquí mientras se creaba allí, cuando aún no había
+        // correspondencia que avisara de que tocaba borrarlo también allí.
+        if (!stillHere) backend.deleteTask(list.remoteId, remoteId)
+        return true
+    }
+
+    /**
+     * Actualiza en el servidor. Si allí no está en esta colección, es que aquí
+     * se mudó: se busca en las demás y se muda también. Si no está en ninguna,
+     * se borró, y como aquí tiene cambios se vuelve a crear.
+     */
+    private suspend fun updateTask(
+        backend: SyncBackend,
+        list: TaskListEntity,
+        task: TaskEntity,
+        remoteId: String,
+    ): RemoteTask {
+        val missing: Exception = try {
+            return backend.updateTask(list.remoteId, task.toRemote(remoteId))
+        } catch (e: RemoteNotFoundException) {
+            e
+        } catch (e: RemoteRejectedException) {
+            e
+        }
+
+        val others = taskListDao.getAll()
+            .filter { it.backendId == backend.id && it.id != list.id }
+        for (origin in others) {
+            val moved = try {
+                backend.moveTask(origin.remoteId, list.remoteId, remoteId)
+            } catch (e: RemoteNotFoundException) {
+                continue
+            } catch (e: RemoteRejectedException) {
+                // Rechazado no es «no está»: volver a crearlo podría duplicarlo.
+                throw missing
+            }
+            return backend.updateTask(list.remoteId, task.toRemote(moved.remoteId ?: remoteId))
+        }
+        if (missing is RemoteRejectedException) throw missing
+        return backend.createTask(list.remoteId, task.toRemote(null))
     }
 
     private suspend fun pullTasks(
@@ -463,21 +604,43 @@ class SyncEngine(
         list: TaskListEntity,
     ): Pair<Int, List<String>> {
         val cursor = list.lastSyncedAt?.let { SyncCursor(sinceMillis = it) }
+        var full = cursor == null
         val page = try {
             backend.pullTasks(list.remoteId, cursor)
         } catch (e: SyncCursorExpiredException) {
-            taskDao.deleteCleanRows(list.id)
-            syncMapDao.deleteOrphanTaskEntries()
+            full = true
             backend.pullTasks(list.remoteId, null)
         }
 
         val conflicts = mutableListOf<String>()
         var applied = 0
         for (remote in page.items) {
-            if (applyRemoteTask(backend, list, remote, conflicts)) applied++
+            // En una transacción: entre leer la fila y escribirla no puede
+            // colarse una edición del usuario.
+            val changed = db.withTransaction { applyRemoteTask(backend, list, remote, conflicts) }
+            if (changed) applied++
         }
+        if (full) removeMissingTasks(backend, list, page.items.mapNotNullTo(mutableSetOf<String>()) { it.remoteId })
         page.nextCursor?.sinceMillis?.let { taskListDao.setLastSyncedAt(list.id, it) }
         return applied to conflicts
+    }
+
+    /**
+     * Tras una bajada completa, lo que no ha venido ya no existe allí. Se quita
+     * después de bajar y no antes: vaciar primero perdería el enlace de cada
+     * fila con su trazo manuscrito.
+     */
+    private suspend fun removeMissingTasks(
+        backend: SyncBackend,
+        list: TaskListEntity,
+        seen: Set<String>,
+    ) = db.withTransaction {
+        for (task in taskDao.getClean(list.id)) {
+            val mapping = syncMapDao.forLocal(SyncEntityType.TASK, task.id, backend.id)
+            if (mapping != null && mapping.remoteId in seen) continue
+            taskDao.deleteRow(task.id)
+        }
+        syncMapDao.deleteOrphanTaskEntries()
     }
 
     private suspend fun applyRemoteTask(
@@ -489,62 +652,50 @@ class SyncEngine(
         val remoteId = remote.remoteId ?: return false
         val mapping = syncMapDao.forRemote(backend.id, SyncEntityType.TASK, remoteId)
         val local = mapping?.let { taskDao.getById(it.localId) }
+        val action = resolveRemote(
+            local = local?.let { LocalState(it.dirty, it.deleted, it.updatedAt, it.taskListId == list.id) },
+            remoteDeleted = remote.deleted,
+            remoteUpdatedAt = remote.updatedAtMillis,
+            sameVersion = remote.etag != null && remote.etag == mapping?.etag,
+        )
 
-        if (remote.deleted) {
-            if (local == null) return false
-            if (local.dirty) {
+        if (local == null) {
+            if (action != RemoteAction.INSERT) return false
+            insertRemoteTask(backend, list, remote, remoteId)
+            return true
+        }
+
+        when (action) {
+            RemoteAction.IGNORE, RemoteAction.INSERT -> return false
+
+            RemoteAction.KEEP_LOCAL -> {
+                conflicts += Graph.appContext.getString(R.string.sync_conflict_local_kept, local.title)
+                return false
+            }
+
+            RemoteAction.DETACH -> {
                 conflicts += Graph.appContext.getString(R.string.sync_conflict_deleted_remotely, local.title)
                 syncMapDao.deleteAllForLocal(SyncEntityType.TASK, local.id)
                 return false
             }
-            taskDao.deleteRow(local.id)
-            syncMapDao.deleteAllForLocal(SyncEntityType.TASK, local.id)
-            return true
-        }
 
-        if (local == null) {
-            // Igual que con los eventos: una tarea local pendiente, idéntica y
-            // sin correspondencia es esta misma, no otra.
-            val twin = taskDao.getPending(list.id).firstOrNull { candidate ->
-                !candidate.deleted &&
-                    candidate.title == remote.title &&
-                    candidate.dueDayMillis == remote.dueDayMillis &&
-                    candidate.notes.orEmpty() == remote.notes.orEmpty() &&
-                    syncMapDao.forLocal(SyncEntityType.TASK, candidate.id, backend.id) == null
+            RemoteAction.DELETE_LOCAL -> {
+                taskDao.deleteRow(local.id)
+                syncMapDao.deleteAllForLocal(SyncEntityType.TASK, local.id)
+                return true
             }
-            val id = twin?.id ?: taskDao.insert(remote.toEntity(list.id, sortIndex = remote.sortIndexHint()))
-            if (twin != null) {
-                taskDao.update(
-                    remote.toEntity(list.id, sortIndex = twin.sortIndex).copy(
-                        id = twin.id,
-                        inkNoteId = twin.inkNoteId,
-                        purged = twin.purged,
-                        dirty = false,
-                        deleted = false,
-                    )
-                )
-            }
-            syncMapDao.upsert(
-                SyncMapEntity(
-                    entityType = SyncEntityType.TASK,
-                    localId = id,
-                    backendId = backend.id,
-                    remoteId = remoteId,
-                    etag = remote.etag,
-                    lastSyncedAt = now(),
-                )
-            )
-            return true
+
+            RemoteAction.APPLY -> Unit
         }
 
-        if (local.dirty && local.updatedAt > remote.updatedAtMillis) {
-            conflicts += Graph.appContext.getString(R.string.sync_conflict_local_kept, local.title)
-            return false
+        if (local.dirty) {
+            conflicts += Graph.appContext.getString(R.string.sync_conflict_remote_used, local.title)
         }
-
         taskDao.update(
             remote.toEntity(list.id, sortIndex = local.sortIndex).copy(
                 id = local.id,
+                // El trazo manuscrito es solo local: ningún backend lo conoce,
+                // así que una bajada no puede hacerlo desaparecer.
                 inkNoteId = local.inkNoteId,
                 // `purged` es una decisión local de presentación (§9); el
                 // servidor no sabe nada de ella y no debe reiniciarla.
@@ -555,6 +706,47 @@ class SyncEngine(
         )
         mapping?.let { syncMapDao.upsert(it.copy(etag = remote.etag, lastSyncedAt = now())) }
         return true
+    }
+
+    private suspend fun insertRemoteTask(
+        backend: SyncBackend,
+        list: TaskListEntity,
+        remote: RemoteTask,
+        remoteId: String,
+    ) {
+        // Si ya hay una fila local igual, pendiente de subir y sin
+        // correspondencia, es esta misma: se creó en el servidor y la
+        // respuesta no llegó a apuntarse (red cortada, proceso matado).
+        // Se adopta en vez de duplicarla.
+        val twin = taskDao.getPending(list.id).firstOrNull { candidate ->
+            !candidate.deleted &&
+                candidate.title == remote.title &&
+                candidate.dueDayMillis == remote.dueDayMillis &&
+                candidate.notes.orEmpty() == remote.notes.orEmpty() &&
+                syncMapDao.forLocal(SyncEntityType.TASK, candidate.id, backend.id) == null
+        }
+        val id = twin?.id ?: taskDao.insert(remote.toEntity(list.id, sortIndex = remote.sortIndexHint()))
+        if (twin != null) {
+            taskDao.update(
+                remote.toEntity(list.id, sortIndex = twin.sortIndex).copy(
+                    id = twin.id,
+                    inkNoteId = twin.inkNoteId,
+                    purged = twin.purged,
+                    dirty = false,
+                    deleted = false,
+                )
+            )
+        }
+        syncMapDao.upsert(
+            SyncMapEntity(
+                entityType = SyncEntityType.TASK,
+                localId = id,
+                backendId = backend.id,
+                remoteId = remoteId,
+                etag = remote.etag,
+                lastSyncedAt = now(),
+            )
+        )
     }
 
     // --- Mapeo local <-> neutro --------------------------------------------
@@ -572,10 +764,8 @@ class SyncEngine(
         timeZone = timeZone,
         recurrence = recurrence?.lines()?.filter { it.isNotBlank() }.orEmpty(),
         recurringRemoteId = recurringRemoteId,
-        reminderMinutes = reminderMinutes
-            ?.split(',')
-            ?.mapNotNull { it.trim().toIntOrNull() }
-            .orEmpty(),
+        reminderMinutes = ReminderCodec.minutes(reminderMinutes),
+        remindersChosen = ReminderCodec.isChosen(reminderMinutes),
         colorArgb = colorArgb,
         updatedAtMillis = updatedAt,
         deleted = deleted,
@@ -592,7 +782,7 @@ class SyncEngine(
         timeZone = timeZone,
         recurringRemoteId = recurringRemoteId,
         recurrence = recurrence.takeIf { it.isNotEmpty() }?.joinToString("\n"),
-        reminderMinutes = reminderMinutes.takeIf { it.isNotEmpty() }?.joinToString(","),
+        reminderMinutes = ReminderCodec.fromServer(reminderMinutes),
         colorArgb = colorArgb,
         updatedAt = updatedAtMillis.orNow(),
         dirty = false,

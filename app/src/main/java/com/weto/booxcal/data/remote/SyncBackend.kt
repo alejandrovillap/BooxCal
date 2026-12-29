@@ -43,11 +43,21 @@ interface SyncBackend {
 
     suspend fun updateEvent(collectionId: String, event: RemoteEvent): RemoteEvent
 
+    /**
+     * Muda un evento de colección conservando lo que esta app no conoce
+     * (invitados, videollamada…).
+     * @throws RemoteNotFoundException si no está en [fromCollectionId].
+     */
+    suspend fun moveEvent(fromCollectionId: String, toCollectionId: String, remoteId: String): RemoteEvent
+
     suspend fun deleteEvent(collectionId: String, remoteId: String)
 
     suspend fun createTask(collectionId: String, task: RemoteTask): RemoteTask
 
     suspend fun updateTask(collectionId: String, task: RemoteTask): RemoteTask
+
+    /** Igual que [moveEvent], para una tarea. */
+    suspend fun moveTask(fromCollectionId: String, toCollectionId: String, remoteId: String): RemoteTask
 
     suspend fun deleteTask(collectionId: String, remoteId: String)
 }
@@ -79,6 +89,8 @@ data class RemoteEvent(
     val recurrence: List<String> = emptyList(),
     val recurringRemoteId: String? = null,
     val reminderMinutes: List<Int> = emptyList(),
+    /** Los avisos se eligieron aquí. Si no, al actualizar se dejan como estén allí. */
+    val remindersChosen: Boolean = false,
     /** Color propio del evento, si lo tiene; si no, manda el del calendario. */
     val colorArgb: Int? = null,
     val updatedAtMillis: Long = 0,
@@ -127,3 +139,9 @@ class BackendAuthException(message: String, cause: Throwable? = null) : Exceptio
 /** Error del servidor que puede tener sentido reintentar más tarde. */
 class BackendTransientException(message: String, cause: Throwable? = null) :
     Exception(message, cause)
+
+/** Lo pedido no existe en esa colección (o ya no existe). */
+class RemoteNotFoundException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** El servidor rechaza esta operación en concreto; las demás pueden ir bien. */
+class RemoteRejectedException(message: String, cause: Throwable? = null) : Exception(message, cause)

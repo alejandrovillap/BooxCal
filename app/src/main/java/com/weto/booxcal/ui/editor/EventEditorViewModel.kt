@@ -10,6 +10,7 @@ import com.weto.booxcal.data.repository.InkNoteRepository
 import com.weto.booxcal.data.settings.SettingsStore
 import com.weto.booxcal.data.sync.SyncScheduler
 import com.weto.booxcal.di.Graph
+import com.weto.booxcal.domain.model.ReminderCodec
 import com.weto.booxcal.ink.InkDocument
 import com.weto.booxcal.util.resolveDate
 import com.weto.booxcal.util.resolveDateTime
@@ -56,6 +57,8 @@ data class EventForm(
     /** Color propio del evento en Google, si lo tiene; manda sobre el del calendario. */
     val colorArgb: Int? = null,
     val reminderMinutes: Int? = null,
+    /** El usuario ha tocado los avisos. Si no, se conservan los que tuviera el evento. */
+    val reminderChosen: Boolean = false,
     val inkNoteId: Long? = null,
     val inkDocument: InkDocument = InkDocument.EMPTY,
     /** Solo lectura: la v1 no crea series, pero no debe romperlas. */
@@ -143,9 +146,7 @@ class EventEditorViewModel(
                 calendarName = calendar?.name,
                 calendarColorArgb = calendar?.colorArgb,
                 colorArgb = existing.colorArgb,
-                reminderMinutes = existing.reminderMinutes
-                    ?.split(',')
-                    ?.firstNotNullOfOrNull { it.trim().toIntOrNull() },
+                reminderMinutes = ReminderCodec.minutes(existing.reminderMinutes).firstOrNull(),
                 inkNoteId = existing.inkNoteId,
                 inkDocument = ink ?: InkDocument.EMPTY,
                 isRecurringInstance = existing.recurringRemoteId != null ||
@@ -252,7 +253,7 @@ class EventEditorViewModel(
             endMillis = endMillis,
             allDay = allDay,
             timeZone = zone.id,
-            reminderMinutes = reminderMinutes?.toString(),
+            reminderMinutes = if (reminderChosen) ReminderCodec.choose(reminderMinutes) else base.reminderMinutes,
             inkNoteId = inkNoteId,
             updatedAt = System.currentTimeMillis(),
             dirty = true,

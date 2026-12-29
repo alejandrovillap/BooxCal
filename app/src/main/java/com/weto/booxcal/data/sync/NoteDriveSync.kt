@@ -11,6 +11,7 @@ import com.weto.booxcal.data.remote.google.GoogleDriveClient
 import com.weto.booxcal.data.repository.InkNoteRepository
 import com.weto.booxcal.data.repository.NoteFolderRepository
 import com.weto.booxcal.data.settings.SettingsStore
+import com.weto.booxcal.ink.InkNotebook
 import com.weto.booxcal.ink.NotePdf
 import com.weto.booxcal.ink.StrokeCodec
 import com.weto.booxcal.util.MILLIS_PER_DAY
@@ -53,7 +54,9 @@ private const val TAG = "NoteDriveSync"
  *    (la app que lo creó no se enteraría de los cambios).
  *  - **Borrar**: en los dos sentidos. Una nota de esta app borrada aquí manda
  *    su PDF a la papelera de Drive; un PDF borrado en Drive borra la nota de
- *    aquí, sea de quien sea.
+ *    aquí, sea de quien sea, salvo que tenga cambios sin subir. Solo cuenta
+ *    como borrado lo que está en la papelera: un archivo que Drive dice no
+ *    conocer puede ser de otra cuenta, y la nota se conserva.
  */
 class NoteDriveSync(
     private val drive: GoogleDriveClient,
@@ -90,8 +93,9 @@ class NoteDriveSync(
             }
             val remote = walk(rootId)
             mirrorFolders(remote)
-            downloaded += pull(remote)
-            uploaded += push(rootId, remote)
+            val trashedButEdited = mutableSetOf<Long>()
+            downloaded += pull(remote, trashedButEdited)
+            uploaded += push(rootId, remote, trashedButEdited)
             settings.recordDriveNotesSuccess(now())
             Outcome(downloaded = downloaded, uploaded = uploaded)
         } catch (e: DriveException) {
@@ -283,7 +287,7 @@ class NoteDriveSync(
 
     // --- Bajar --------------------------------------------------------------
 
-    private suspend fun pull(remote: RemoteTree): Int {
+    private suspend fun pull(remote: RemoteTree, trashedButEdited: MutableSet<Long>): Int {
         var count = 0
         // Con `drive.file` la app solo ve lo que ella misma creó: cualquier
         // PDF de la carpeta es suyo, también los importados antes de que se
@@ -337,12 +341,17 @@ class NoteDriveSync(
             count++
         }
 
-        // Archivos borrados en Drive (o en su papelera): la nota se va de
-        // aquí también. Si el archivo sigue existiendo pero fuera de la
-        // carpeta elegida, la nota se queda y se deja en paz.
+        // Archivos en la papelera de Drive: la nota se va de aquí también. Si
+        // el archivo sigue existiendo fuera de la carpeta elegida, se queda. Y
+        // si Drive no lo conoce, también: es lo que responde al conectar otra
+        // cuenta, y tomarlo por un borrado vaciaba el cuaderno entero.
         notes.getAll().filter { it.driveFileId != null && it.driveFileId !in remote.pdfs }.forEach { note ->
-            val stillThere = drive.getFile(note.driveFileId!!)?.takeIf { !it.trashed }
-            if (stillThere == null) {
+            if (drive.getFile(note.driveFileId!!)?.trashed != true) return@forEach
+            // Se relee: pudo cambiar mientras respondía Drive.
+            val current = notes.getById(note.id) ?: return@forEach
+            if (current.driveDirty && !current.isImported) {
+                trashedButEdited += note.id
+            } else {
                 Log.i(TAG, "Borrada en Drive: ${note.driveName ?: note.id}")
                 notes.deleteLocalOnly(note.id)
             }
@@ -352,70 +361,82 @@ class NoteDriveSync(
 
     // --- Subir --------------------------------------------------------------
 
-    private suspend fun push(rootId: String, remote: RemoteTree): Int {
+    private suspend fun push(rootId: String, remote: RemoteTree, trashedButEdited: Set<Long>): Int {
         var count = 0
         val folderMap = folders.getAll().associateBy { it.id }
         notes.getAll().filter { it.belongsToManager && !it.isImported && (it.driveDirty || it.driveMetaDirty) }.forEach { note ->
             val notebook = StrokeCodec.decodeNotebook(note.strokesJson)
             if (notebook.isEmpty) return@forEach
-            val syncedAt = note.updatedAt
 
             val fileId = note.driveFileId
-            if (fileId == null) {
-                val bytes = NotePdf.write(notebook, note.title)
-                val parent = mirrorFolder(rootId, remote, folderMap, note.folderId)
-                val name = uniqueName(remote, parent, fileNameFor(note))
-                val created = drive.createPdf(parent, name, bytes)
-                notes.setDrive(note.id, created.id, parent, name, created.modifiedMillis, syncedAt, owned = true)
-                notes.setDriveMetaDirty(note.id, false)
+            if (fileId == null || note.id in trashedButEdited) {
+                createRemote(rootId, remote, folderMap, note, notebook)
                 count++
                 return@forEach
             }
-
-            // Nombre y carpeta: la carpeta se mueve siempre (la estructura es
-            // la misma a los dos lados); el nombre solo en los archivos de
-            // esta app, que los de otra app se llaman como esa app quiso.
-            if (note.driveMetaDirty) {
-                val parent = mirrorFolder(rootId, remote, folderMap, note.folderId)
-                val wanted = fileNameFor(note)
-                val rename = note.driveOwned && (note.driveName?.let { !sameName(it, wanted) } ?: true)
-                val move = parent != note.driveParentId
-                if (rename || move) {
-                    val name = if (rename) uniqueName(remote, parent, wanted) else note.driveName
-                    drive.updateMetadata(
-                        fileId,
-                        name = if (rename) name else null,
-                        addParent = if (move) parent else null,
-                        removeParent = if (move) note.driveParentId else null,
-                    )
-                    notes.setDrive(note.id, fileId, parent, name, note.driveModifiedAt, note.driveSyncedAt, note.driveOwned)
-                }
-                notes.setDriveMetaDirty(note.id, false)
-                count++
-            }
-            if (!note.driveDirty) return@forEach
-
-            val bytes = NotePdf.write(notebook, note.title)
-            val updated = try {
-                drive.updatePdf(fileId, bytes)
+            try {
+                updateRemote(rootId, remote, folderMap, note, notebook, fileId)
             } catch (e: DriveException) {
                 if (e.code != 404) throw e
-                // El archivo desapareció entre la bajada y la subida: se crea otro.
-                val parent = mirrorFolder(rootId, remote, folderMap, note.folderId)
-                val name = uniqueName(remote, parent, fileNameFor(note))
-                drive.createPdf(parent, name, bytes).also {
-                    notes.setDrive(note.id, it.id, parent, name, it.modifiedMillis, syncedAt, owned = true)
-                }
+                // El archivo ya no está, o es de otra cuenta: se crea otro.
+                createRemote(rootId, remote, folderMap, note, notebook)
             }
-            val current = notes.getById(note.id) ?: return@forEach
-            notes.setDrive(
-                note.id, updated.id, current.driveParentId ?: updated.parents.firstOrNull(),
-                current.driveName ?: updated.name, updated.modifiedMillis, syncedAt, current.driveOwned,
-            )
-            notes.setDriveMetaDirty(note.id, false)
             count++
         }
         return count
+    }
+
+    private suspend fun createRemote(
+        rootId: String,
+        remote: RemoteTree,
+        folderMap: Map<Long, NoteFolderEntity>,
+        note: InkNoteEntity,
+        notebook: InkNotebook,
+    ) {
+        val bytes = NotePdf.write(notebook, note.title)
+        val parent = mirrorFolder(rootId, remote, folderMap, note.folderId)
+        val name = uniqueName(remote, parent, fileNameFor(note))
+        val created = drive.createPdf(parent, name, bytes)
+        notes.setDrive(note.id, created.id, parent, name, created.modifiedMillis, note.updatedAt, owned = true)
+        notes.setDriveMetaDirty(note.id, false)
+    }
+
+    private suspend fun updateRemote(
+        rootId: String,
+        remote: RemoteTree,
+        folderMap: Map<Long, NoteFolderEntity>,
+        note: InkNoteEntity,
+        notebook: InkNotebook,
+        fileId: String,
+    ) {
+        // Nombre y carpeta: la carpeta se mueve siempre (la estructura es
+        // la misma a los dos lados); el nombre solo en los archivos de
+        // esta app, que los de otra app se llaman como esa app quiso.
+        if (note.driveMetaDirty) {
+            val parent = mirrorFolder(rootId, remote, folderMap, note.folderId)
+            val wanted = fileNameFor(note)
+            val rename = note.driveOwned && (note.driveName?.let { !sameName(it, wanted) } ?: true)
+            val move = parent != note.driveParentId
+            if (rename || move) {
+                val name = if (rename) uniqueName(remote, parent, wanted) else note.driveName
+                drive.updateMetadata(
+                    fileId,
+                    name = if (rename) name else null,
+                    addParent = if (move) parent else null,
+                    removeParent = if (move) note.driveParentId else null,
+                )
+                notes.setDrive(note.id, fileId, parent, name, note.driveModifiedAt, note.driveSyncedAt, note.driveOwned)
+            }
+            notes.setDriveMetaDirty(note.id, false)
+        }
+        if (!note.driveDirty) return
+
+        val updated = drive.updatePdf(fileId, NotePdf.write(notebook, note.title))
+        val current = notes.getById(note.id) ?: return
+        notes.setDrive(
+            note.id, updated.id, current.driveParentId ?: updated.parents.firstOrNull(),
+            current.driveName ?: updated.name, updated.modifiedMillis, note.updatedAt, current.driveOwned,
+        )
     }
 
     /**

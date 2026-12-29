@@ -122,8 +122,12 @@ interface TaskDao {
     @Query("UPDATE tasks SET deleted = 1, dirty = 1, updatedAt = :now WHERE id = :id")
     suspend fun markDeleted(id: Long, now: Long)
 
-    @Query("UPDATE tasks SET dirty = 0 WHERE id = :id")
-    suspend fun clearDirty(id: Long)
+    /**
+     * Da por subida la versión [pushedAt]. Si la fila se editó o se borró
+     * mientras viajaba, su `updatedAt` ya es otro y sigue pendiente.
+     */
+    @Query("UPDATE tasks SET dirty = 0, updatedAt = :syncedAt WHERE id = :id AND updatedAt = :pushedAt AND deleted = 0")
+    suspend fun markPushed(id: Long, pushedAt: Long, syncedAt: Long): Int
 
     @Query("DELETE FROM tasks WHERE id = :id")
     suspend fun deleteRow(id: Long)
@@ -152,6 +156,7 @@ interface TaskDao {
     @Query("UPDATE tasks SET purged = 0 WHERE purged = 1")
     suspend fun unpurgeAll(): Int
 
-    @Query("DELETE FROM tasks WHERE taskListId = :listId AND dirty = 0 AND deleted = 0")
-    suspend fun deleteCleanRows(listId: Long)
+    /** Filas sin cambios pendientes: las que una bajada completa puede dar por borradas. */
+    @Query("SELECT * FROM tasks WHERE taskListId = :listId AND dirty = 0 AND deleted = 0")
+    suspend fun getClean(listId: Long): List<TaskEntity>
 }

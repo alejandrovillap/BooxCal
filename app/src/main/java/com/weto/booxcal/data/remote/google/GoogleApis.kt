@@ -53,6 +53,13 @@ interface GoogleCalendarApi {
         @Body body: JsonObject,
     ): GEvent
 
+    @POST("calendar/v3/calendars/{calendarId}/events/{eventId}/move")
+    suspend fun moveEvent(
+        @Path("calendarId") calendarId: String,
+        @Path("eventId") eventId: String,
+        @Query("destination") destination: String,
+    ): GEvent
+
     @DELETE("calendar/v3/calendars/{calendarId}/events/{eventId}")
     suspend fun deleteEvent(
         @Path("calendarId") calendarId: String,
@@ -95,6 +102,13 @@ interface GoogleTasksApi {
         @Path("tasklist") taskList: String,
         @Path("task") taskId: String,
         @Body body: JsonObject,
+    ): GTask
+
+    @POST("tasks/v1/lists/{tasklist}/tasks/{task}/move")
+    suspend fun moveTask(
+        @Path("tasklist") taskList: String,
+        @Path("task") taskId: String,
+        @Query("destinationTasklist") destination: String,
     ): GTask
 
     @DELETE("tasks/v1/lists/{tasklist}/tasks/{task}")

@@ -5,7 +5,9 @@ import com.weto.booxcal.data.remote.BackendAuthException
 import com.weto.booxcal.data.remote.BackendTransientException
 import com.weto.booxcal.data.remote.RemoteCollection
 import com.weto.booxcal.data.remote.RemoteEvent
+import com.weto.booxcal.data.remote.RemoteNotFoundException
 import com.weto.booxcal.data.remote.RemotePage
+import com.weto.booxcal.data.remote.RemoteRejectedException
 import com.weto.booxcal.data.remote.RemoteTask
 import com.weto.booxcal.data.remote.SyncBackend
 import com.weto.booxcal.data.remote.SyncCursor
@@ -129,17 +131,26 @@ class GoogleBackend(
 
     override suspend fun createEvent(collectionId: String, event: RemoteEvent): RemoteEvent =
         runApi {
-            calendarApi.createEvent(collectionId, eventBody(event)).toRemoteEvent()
+            calendarApi.createEvent(collectionId, eventBody(event, isNew = true)).toRemoteEvent()
                 ?: throw BackendTransientException(text(R.string.backend_event_without_id))
         }
 
     override suspend fun updateEvent(collectionId: String, event: RemoteEvent): RemoteEvent =
-        runApi {
+        runItemApi {
             val remoteId = event.remoteId
                 ?: throw IllegalArgumentException("updateEvent sin remoteId")
-            calendarApi.patchEvent(collectionId, remoteId, eventBody(event)).toRemoteEvent()
+            calendarApi.patchEvent(collectionId, remoteId, eventBody(event, isNew = false)).toRemoteEvent()
                 ?: throw BackendTransientException(text(R.string.backend_event_without_id))
         }
+
+    override suspend fun moveEvent(
+        fromCollectionId: String,
+        toCollectionId: String,
+        remoteId: String,
+    ): RemoteEvent = runItemApi {
+        calendarApi.moveEvent(fromCollectionId, remoteId, toCollectionId).toRemoteEvent()
+            ?: throw BackendTransientException(text(R.string.backend_event_without_id))
+    }
 
     override suspend fun deleteEvent(collectionId: String, remoteId: String) {
         try {
@@ -189,9 +200,18 @@ class GoogleBackend(
             ?: throw BackendTransientException(text(R.string.backend_task_without_id))
     }
 
-    override suspend fun updateTask(collectionId: String, task: RemoteTask): RemoteTask = runApi {
+    override suspend fun updateTask(collectionId: String, task: RemoteTask): RemoteTask = runItemApi {
         val remoteId = task.remoteId ?: throw IllegalArgumentException("updateTask sin remoteId")
         tasksApi.patchTask(collectionId, remoteId, taskBody(task)).toRemoteTask()
+            ?: throw BackendTransientException(text(R.string.backend_task_without_id))
+    }
+
+    override suspend fun moveTask(
+        fromCollectionId: String,
+        toCollectionId: String,
+        remoteId: String,
+    ): RemoteTask = runItemApi {
+        tasksApi.moveTask(fromCollectionId, remoteId, toCollectionId).toRemoteTask()
             ?: throw BackendTransientException(text(R.string.backend_task_without_id))
     }
 
@@ -248,7 +268,7 @@ class GoogleBackend(
         )
     }
 
-    private fun eventBody(event: RemoteEvent): JsonObject = buildJsonObject {
+    private fun eventBody(event: RemoteEvent, isNew: Boolean): JsonObject = buildJsonObject {
         put("summary", event.title)
         // null se envía explícitamente: es como se borra un campo en un PATCH.
         put("description", event.description)
@@ -263,19 +283,22 @@ class GoogleBackend(
             putJsonArray("recurrence") { event.recurrence.forEach { add(it) } }
         }
 
-        putJsonObject("reminders") {
-            if (event.reminderMinutes.isEmpty()) {
-                put("useDefault", true)
-            } else {
-                put("useDefault", false)
-                putJsonArray("overrides") {
-                    event.reminderMinutes.forEach { minutes ->
-                        add(
-                            buildJsonObject {
-                                put("method", "popup")
-                                put("minutes", minutes)
-                            }
-                        )
+        // En un PATCH, lo que no se manda no se toca. Los avisos que no se han
+        // cambiado aquí se dejan en paz: pueden ser por correo o ser varios.
+        if (isNew || event.remindersChosen) {
+            putJsonObject("reminders") {
+                val useDefault = !event.remindersChosen && event.reminderMinutes.isEmpty()
+                put("useDefault", useDefault)
+                if (!useDefault) {
+                    putJsonArray("overrides") {
+                        event.reminderMinutes.forEach { minutes ->
+                            add(
+                                buildJsonObject {
+                                    put("method", "popup")
+                                    put("minutes", minutes)
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -339,10 +362,22 @@ class GoogleBackend(
             throw e.toBackendException()
         }
 
+    /** Para operaciones sobre un elemento: ahí un 410 es «ya no existe», no un cursor caducado. */
+    private inline fun <T> runItemApi(block: () -> T): T =
+        try {
+            runApi(block)
+        } catch (e: SyncCursorExpiredException) {
+            throw RemoteNotFoundException(text(R.string.backend_responded, 410), e)
+        }
+
     private fun HttpException.toBackendException(): Exception = when (code()) {
-        401, 403 -> BackendAuthException(text(R.string.backend_credentials_rejected, code()), this)
+        401 -> BackendAuthException(text(R.string.backend_credentials_rejected, code()), this)
+        // Un 403 suele ser de un solo elemento (un evento de otro organizador).
+        403 -> RemoteRejectedException(text(R.string.backend_credentials_rejected, code()), this)
+        404 -> RemoteNotFoundException(text(R.string.backend_responded_message, code(), message()), this)
         410 -> SyncCursorExpiredException(text(R.string.backend_cursor_expired))
         408, 429, in 500..599 -> BackendTransientException(text(R.string.backend_responded, code()), this)
+        in 400..499 -> RemoteRejectedException(text(R.string.backend_responded_message, code(), message()), this)
         else -> BackendTransientException(text(R.string.backend_responded_message, code(), message()), this)
     }
 

@@ -470,6 +470,7 @@
     <string name="sync_summary_purged"> · %1$d ocultas</string>
     <string name="sync_summary_conflicts"> · %1$d conflicto(s)</string>
     <string name="sync_conflict_deleted_remotely">«%1$s» se borró en el servidor pero tiene cambios locales</string>
+    <string name="sync_conflict_remote_used">«%1$s»: la versión del servidor, más reciente, sustituye a la local</string>
     <string name="sync_conflict_local_kept">«%1$s»: se conserva la versión local, más reciente</string>
     <string name="ocr_language_unsupported">El reconocimiento no admite el idioma «%1$s»</string>
     <string name="ocr_model_missing">Modelo no descargado</string>

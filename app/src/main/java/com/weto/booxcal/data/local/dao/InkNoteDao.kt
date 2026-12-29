@@ -109,6 +109,48 @@ interface InkNoteDao {
     suspend fun delete(id: Long)
 
     /**
+     * Los trazos de eventos y tareas cuya colección va a desaparecer de aquí
+     * (se desconecta la cuenta, se quita el calendario) pasan al cuaderno, con
+     * el título de su dueño. Sin esto quedarían huérfanos y [deleteOrphans] los
+     * borraría, y son lo único que ningún servidor puede devolver.
+     */
+    @Query(
+        """
+        UPDATE ink_notes
+        SET tags = :tag,
+            title = COALESCE(title, (SELECT events.title FROM events WHERE events.inkNoteId = ink_notes.id LIMIT 1))
+        WHERE tags = '' AND folderId IS NULL AND anchorDayMillis IS NULL AND driveFileId IS NULL
+          AND id IN (
+              SELECT events.inkNoteId FROM events
+              JOIN calendars ON calendars.id = events.calendarId
+              WHERE events.inkNoteId IS NOT NULL
+                AND events.deleted = 0
+                AND calendars.backendId = :backendId
+                AND calendars.remoteId NOT IN (:keepRemoteIds)
+          )
+        """
+    )
+    suspend fun rescueEventInk(backendId: String, keepRemoteIds: List<String>, tag: String): Int
+
+    @Query(
+        """
+        UPDATE ink_notes
+        SET tags = :tag,
+            title = COALESCE(title, (SELECT tasks.title FROM tasks WHERE tasks.inkNoteId = ink_notes.id LIMIT 1))
+        WHERE tags = '' AND folderId IS NULL AND anchorDayMillis IS NULL AND driveFileId IS NULL
+          AND id IN (
+              SELECT tasks.inkNoteId FROM tasks
+              JOIN task_lists ON task_lists.id = tasks.taskListId
+              WHERE tasks.inkNoteId IS NOT NULL
+                AND tasks.deleted = 0
+                AND task_lists.backendId = :backendId
+                AND task_lists.remoteId NOT IN (:keepRemoteIds)
+          )
+        """
+    )
+    suspend fun rescueTaskInk(backendId: String, keepRemoteIds: List<String>, tag: String): Int
+
+    /**
      * Notas sin dueño: ni ancladas a un día, ni en el gestor (carpeta o
      * Drive), ni referenciadas por evento o tarea.
      */

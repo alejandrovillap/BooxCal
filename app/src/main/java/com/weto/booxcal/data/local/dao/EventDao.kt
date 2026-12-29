@@ -117,13 +117,17 @@ interface EventDao {
     @Query("UPDATE events SET deleted = 1, dirty = 1, updatedAt = :now WHERE id = :id")
     suspend fun markDeleted(id: Long, now: Long)
 
-    @Query("UPDATE events SET dirty = 0 WHERE id = :id")
-    suspend fun clearDirty(id: Long)
+    /**
+     * Da por subida la versión [pushedAt]. Si la fila se editó o se borró
+     * mientras viajaba, su `updatedAt` ya es otro y sigue pendiente.
+     */
+    @Query("UPDATE events SET dirty = 0, updatedAt = :syncedAt WHERE id = :id AND updatedAt = :pushedAt AND deleted = 0")
+    suspend fun markPushed(id: Long, pushedAt: Long, syncedAt: Long): Int
 
     @Query("DELETE FROM events WHERE id = :id")
     suspend fun deleteRow(id: Long)
 
-    /** Reinicio de calendario tras un syncToken caducado (HTTP 410). */
-    @Query("DELETE FROM events WHERE calendarId = :calendarId AND dirty = 0 AND deleted = 0")
-    suspend fun deleteCleanRows(calendarId: Long)
+    /** Filas sin cambios pendientes: las que una bajada completa puede dar por borradas. */
+    @Query("SELECT * FROM events WHERE calendarId = :calendarId AND dirty = 0 AND deleted = 0")
+    suspend fun getClean(calendarId: Long): List<EventEntity>
 }
