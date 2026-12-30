@@ -39,7 +39,7 @@ object AgendaWidgets {
 
     /** Repinta todos los widgets colocados, de todos los tipos. */
     fun refresh(context: Context) {
-        StandbyScreen.checkDay()
+        StandbyScreen.checkClock()
         val manager = AppWidgetManager.getInstance(context) ?: return
         WidgetKind.entries.forEach { kind ->
             val ids = manager.getAppWidgetIds(component(context, kind))

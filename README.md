@@ -324,22 +324,25 @@ always editable, and the original stroke is kept alongside the text.
 
 ### The home screen
 
-Startup is not a full-page calendar view but a panel of three cards, like the
-native app's:
+Startup is not a full-page calendar view but a panel of cards, each thing in
+one place only:
 
 ```
 ┌─ Calendar ────────  ‹ April 2026 ›  ── 🔍 ☁ 📅 ☰ ─┐
-│ ┌── month ───────────┐ ┌── items of the day ───┐ │
-│ │ 01                 │ │ EVENTS                 │ │
-│ │ Wednesday          │ │ 09:45  Meeting         │ │
-│ │ 01 Apr 2026        │ │ REMINDERS              │ │
-│ │  M  T  W  T  F  S  S│ │ ○ Send the report     │ │
-│ │  …  ·  ·   ·        │ │                  1/1  │ │
+│ ┌── rocks of the week ───────────────── 0/2 › ─┐  │
+│ │ ○ Finish the proposal  │ ○ Family dinner      │  │
+│ │   Fri 3 · Work · 1/3   │   Sat 4 · Family     │  │
+│ └──────────────────────────────────────────────┘  │
+│ ┌── month ───────────┐ ┌── schedule ───────────┐ │
+│ │ 01 Wednesday       │ │ ▸ 3 earlier            │ │
+│ │  M  T  W  T  F  S  S│ │ 13:00  Lunch          │ │
+│ │  …  ·  ·   ·        │ │ 18:00  Call           │ │
 │ └────────────────────┘ └────────────────────────┘ │
 │ ┌── module ────────────────────────────────────┐  │
-│ │ [✎][✔][▤][📓]  Reminders            All ›   │  │
-│ │ ○ Document, without overthinking it          │  │
-│ │ ▼ Completed (4)                              │  │
+│ │ [✎][✔][▤]  Reminders                 All ›   │  │
+│ │ Today · 2                                    │  │
+│ │ ○ A1 Write the outline                       │  │
+│ │ ▸ Upcoming (3)                               │  │
 │ └──────────────────────────────────────────────┘  │
 └────────────────────────────────────────── (+) ────┘
 ```
@@ -351,14 +354,15 @@ than on any other screen: every jump costs a full refresh.
   and the compact grid below. Each day carries up to three dots instead of its
   entries' titles: at that size a title does not fit, and a dot already says
   the only thing you need at a glance.
-- **Items of the day** (`ui/home/EventsCard.kt`): the selected day's events,
-  reminders due that day and notes, grouped. When they do not fit, the list
-  scrolls and the rows share a height chosen so that the last visible one is
-  cut in half: that half row is what says there is more, without arrows or a
-  counter taking space.
+- **Rocks of the week** (`WeekRocksCard`): only once the weekly compass is in
+  use. Each rock with its role, day and steps.
+- **Schedule** (`ui/home/EventsCard.kt`): the selected day's events, with what
+  is already over today folded into one row. The day's reminders and notes join
+  it unless the module below is already listing them. When they do not fit, the
+  list scrolls and the last visible row is cut: that is what says there is more.
 - **Tabbed module** (`ui/home/ModuleCard.kt`): the day's handwritten note,
-  reminders, notes of the day, and what is overdue or due today. The completed
-  section folds, with its count.
+  reminders (overdue and the selected day's in full; the rest folded) and notes
+  of the day. The rocks of the week are not repeated here.
 
 Full-page month, week and day views are still there, from the menu (☰) or by
 tapping a day twice.

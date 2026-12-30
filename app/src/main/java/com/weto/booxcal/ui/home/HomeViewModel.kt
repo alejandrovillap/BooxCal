@@ -1,5 +1,7 @@
 package com.weto.booxcal.ui.home
 
+import com.weto.booxcal.domain.usecase.buildReminderGroups
+import com.weto.booxcal.domain.usecase.ReminderGroups
 import com.weto.booxcal.util.startOfWeek
 import com.weto.booxcal.domain.planner.buildCompass
 import com.weto.booxcal.domain.planner.WeekCompass
@@ -15,7 +17,6 @@ import com.weto.booxcal.data.repository.TaskRepository
 import com.weto.booxcal.data.settings.SettingsStore
 import com.weto.booxcal.data.sync.SyncScheduler
 import com.weto.booxcal.domain.planner.PlannerCodec
-import com.weto.booxcal.domain.planner.pendingOrder
 import com.weto.booxcal.di.Graph
 import com.weto.booxcal.domain.model.DayBucket
 import com.weto.booxcal.domain.usecase.buildDayBuckets
@@ -48,8 +49,8 @@ import com.weto.booxcal.R
 import androidx.annotation.StringRes
 
 /**
- * Los cuatro accesos del módulo inferior, en el orden de la app nativa:
- * escribir, todos los recordatorios, lo escrito hoy y lo que reclama atención.
+ * Los accesos del módulo inferior: escribir, los recordatorios y lo escrito
+ * ese día.
  *
  * Llevan aquí su icono y su color porque el rótulo ya vivía aquí, y separarlos
  * solo conseguiría que un día el color de "recordatorio" dejara de ser el mismo
@@ -59,14 +60,7 @@ enum class HomeModule(@StringRes val title: Int, val glyph: Glyph, val accent: C
     NOTE(R.string.home_module_note, Glyph.TabMemo, Accent.Note),
     REMINDERS(R.string.common_reminders, Glyph.TabReminder, Accent.Reminder),
     TODAY_NOTES(R.string.home_module_day_notes, Glyph.TabNotebook, Accent.Agenda),
-    DUE(R.string.home_module_due, Glyph.TabAgenda, Accent.Today),
 }
-
-/** Un día con contenido dentro de la agenda de los próximos días. */
-data class AgendaDay(
-    val date: LocalDate,
-    val entries: List<EventWithCalendar>,
-)
 
 data class HomeUiState(
     val anchor: LocalDate = LocalDate.now(),
@@ -76,19 +70,14 @@ data class HomeUiState(
     val gridWeeks: Int = 6,
     val buckets: Map<LocalDate, DayBucket> = emptyMap(),
     val module: HomeModule = HomeModule.NOTE,
-    /** Todos los pendientes, con fecha o sin ella. */
-    val allReminders: List<TaskWithList> = emptyList(),
+    /** Los pendientes, sin las piedras de la semana, que tienen su tarjeta. */
+    val reminders: ReminderGroups = ReminderGroups(),
     /** Completados recientes, para la sección plegable. */
     val completedReminders: List<TaskWithList> = emptyList(),
-    /** Pendientes vencidos o que vencen hoy. */
-    val dueReminders: List<TaskWithList> = emptyList(),
-    /** Eventos de hoy, para la pestaña de lo que reclama atención. */
-    val todayEvents: List<EventWithCalendar> = emptyList(),
     /** Notas manuscritas del día elegido, la más reciente primero. */
     val dayNotes: List<InkNoteEntity> = emptyList(),
-    /** Recordatorios que vencen el día elegido (no los vencidos de antes), pendientes primero. */
+    /** Recordatorios que vencen el día elegido (ni vencidos de antes ni piedras de la semana), pendientes primero. */
     val dayTasks: List<TaskWithList> = emptyList(),
-    val agenda: List<AgendaDay> = emptyList(),
     /** La nota que edita el lienzo rápido. Null: hoja en blanco. */
     val currentNote: InkNoteEntity? = null,
     /**
@@ -129,9 +118,6 @@ private data class HomeNav(
     fun turnTo(noteId: Long?, blank: Boolean, selected: LocalDate = this.selected, anchor: LocalDate = this.anchor) =
         copy(anchor = anchor, selected = selected, noteId = noteId, blankNote = blank, sheet = sheet + 1)
 }
-
-/** Días que abarca la pestaña de próximos. */
-private const val AGENDA_DAYS = 14L
 
 /** Lo que se espera desde el último trazo antes de escribir en la base. */
 private const val NOTE_SAVE_DEBOUNCE_MILLIS = 500L
@@ -176,13 +162,12 @@ class HomeViewModel(
                 val module = combine(
                     taskRepository.observeVisible(),
                     inkNoteRepository.observeAll(),
-                    eventRepository.observeRange(today, today.plusDays(AGENDA_DAYS), zone),
-                ) { tasks, notes, upcoming ->
-                    Triple(tasks, notes, upcoming)
-                }
+                ) { tasks, notes -> tasks to notes }
 
                 combine(month, module, syncScheduler.observeRunning()) { buckets, mod, syncing ->
-                    val (tasks, notes, upcoming) = mod
+                    val (tasks, notes) = mod
+                    val week = buildCompass(tasks, settings.plannerRoles, today.startOfWeek(settings.weekStart), today)
+                    val rockIds = week.rocks.map { it.row.task.id }.toSet()
                     val selectedDayMillis = navState.selected.toDayMillis()
                     val dayNotes = notes
                         .filter { it.anchorDayMillis == selectedDayMillis }
@@ -201,19 +186,16 @@ class HomeViewModel(
                         gridWeeks = weeks,
                         buckets = buckets,
                         module = navState.module,
-                        allReminders = pending(tasks),
+                        reminders = buildReminderGroups(tasks, navState.selected, today, shownAbove = rockIds),
                         completedReminders = completed(tasks),
-                        dueReminders = due(tasks, today),
-                        todayEvents = eventsOn(upcoming, today),
                         dayNotes = dayNotes,
-                        dayTasks = tasksOn(tasks, selectedDayMillis),
-                        agenda = buildAgenda(upcoming, today),
+                        dayTasks = tasksOn(tasks, selectedDayMillis).filterNot { it.task.id in rockIds },
                         currentNote = currentNote,
                         sheet = navState.sheet,
                         notes = notes,
                         ocrLanguageTag = settings.ocrLanguageTag,
                         mission = settings.mission.mission,
-                        week = buildCompass(tasks, settings.plannerRoles, today.startOfWeek(settings.weekStart), today),
+                        week = week,
                         syncing = syncing,
                         lastSyncError = settings.lastSyncError,
                         lastSyncAt = settings.lastSyncAt,
@@ -431,27 +413,10 @@ class HomeViewModel(
 
     // --- Derivaciones -------------------------------------------------------
 
-    /** Pendientes, primero los que tienen fecha más cercana; los sin fecha, al final. */
-    private fun pending(tasks: List<TaskWithList>): List<TaskWithList> = tasks
-        .filter { it.task.completedAt == null }
-        .sortedWith(pendingOrder)
-
     private fun completed(tasks: List<TaskWithList>): List<TaskWithList> = tasks
         .filter { it.task.completedAt != null }
         .sortedByDescending { it.task.completedAt }
         .take(COMPLETED_SHOWN)
-
-    /**
-     * Lo vencido y lo de hoy. Un recordatorio atrasado que no aparece en ninguna
-     * pantalla es un recordatorio perdido, así que se acumulan.
-     */
-    private fun due(tasks: List<TaskWithList>, today: LocalDate): List<TaskWithList> {
-        val limit = today.toDayMillis()
-        return pending(tasks).filter { row ->
-            val dueDay = row.task.dueDayMillis ?: return@filter false
-            dueDay <= limit
-        }
-    }
 
     /** Los recordatorios de un día concreto: pendientes primero, luego los hechos. */
     private fun tasksOn(tasks: List<TaskWithList>, dayMillis: Long): List<TaskWithList> = tasks
@@ -464,27 +429,4 @@ class HomeViewModel(
                 { it.task.id },
             )
         )
-
-    private fun eventsOn(
-        upcoming: List<EventWithCalendar>,
-        today: LocalDate,
-    ): List<EventWithCalendar> =
-        buildAgenda(upcoming, today).firstOrNull { it.date == today }?.entries.orEmpty()
-
-    private fun buildAgenda(
-        upcoming: List<EventWithCalendar>,
-        today: LocalDate,
-    ): List<AgendaDay> {
-        val buckets = buildDayBuckets(
-            from = today,
-            toExclusive = today.plusDays(AGENDA_DAYS),
-            events = upcoming,
-            tasks = emptyList(),
-            inkNoteDays = emptySet(),
-            zone = zone,
-        )
-        return buckets.values
-            .filter { it.banners.isNotEmpty() || it.timed.isNotEmpty() }
-            .map { AgendaDay(it.date, it.banners + it.timed) }
-    }
 }

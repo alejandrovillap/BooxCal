@@ -63,8 +63,8 @@ android {
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         // Sube versionCode en cada release publicada (ver docs/RELEASE.md).
-        versionCode = 10
-        versionName = "1.5.0"
+        versionCode = 13
+        versionName = "1.6.1"
 
         buildConfigField("String", "OAUTH_CLIENT_ID", "\"$oauthClientId\"")
         buildConfigField("String", "OAUTH_REDIRECT_SCHEME", "\"$oauthRedirectScheme\"")

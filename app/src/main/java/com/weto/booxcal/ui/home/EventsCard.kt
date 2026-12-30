@@ -1,5 +1,11 @@
 package com.weto.booxcal.ui.home
 
+import com.weto.booxcal.ui.theme.Glyph
+import com.weto.booxcal.ui.theme.EinkGlyph
+import com.weto.booxcal.domain.usecase.foldablePast
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import com.weto.booxcal.ui.planner.eventLabel
 import com.weto.booxcal.ui.planner.taskLabel
 import com.weto.booxcal.domain.planner.link
@@ -63,6 +69,8 @@ private val clock: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 /** Una fila de la tarjeta: rótulo de grupo o elemento. */
 private sealed class DayItem {
     data class Header(val title: String, val count: Int) : DayItem()
+    /** Lo que ya acabó hoy, plegado en una fila. */
+    data class Earlier(val count: Int) : DayItem()
     data class Event(val row: EventWithCalendar) : DayItem()
     data class Task(val row: TaskWithList) : DayItem()
     data class Note(val note: InkNoteEntity) : DayItem()
@@ -71,8 +79,7 @@ private sealed class DayItem {
 /**
  * Lo que tiene el día elegido en el calendario de al lado: sus eventos, los
  * recordatorios que vencen ese día y sus notas manuscritas, cada grupo bajo
- * su rótulo. Los recordatorios vencidos de días anteriores no salen aquí:
- * para eso está la pestaña «Vencidos y hoy» de abajo.
+ * su rótulo. Lo que ya esté listado en el módulo de abajo no llega aquí.
  *
  * Paginado, no desplazable: en e-ink desplazar una lista cuesta un refresco
  * continuo y deja fantasmas. Pasar página repinta una sola vez.
@@ -93,18 +100,23 @@ fun ColumnScope.DayItemsCard(
     val eventsLabel = stringResource(R.string.common_events)
     val remindersLabel = stringResource(R.string.common_reminders)
     val notesLabel = stringResource(R.string.common_notes)
-    val items = remember(events, tasks, notes, eventsLabel) {
+    var showPast by remember(date) { mutableStateOf(false) }
+    val past = if (date == LocalDate.now()) foldablePast(events, System.currentTimeMillis()).map { it.event.id }.toSet() else emptySet()
+    // Con un solo grupo el rótulo no aporta nada.
+    val labelled = listOf(events, tasks, notes).count { it.isNotEmpty() } > 1
+    val items = remember(events, tasks, notes, eventsLabel, past, showPast) {
         buildList {
             if (events.isNotEmpty()) {
-                add(DayItem.Header(eventsLabel, events.size))
-                events.forEach { add(DayItem.Event(it)) }
+                if (labelled) add(DayItem.Header(eventsLabel, events.size))
+                if (past.isNotEmpty()) add(DayItem.Earlier(past.size))
+                events.filter { showPast || it.event.id !in past }.forEach { add(DayItem.Event(it)) }
             }
             if (tasks.isNotEmpty()) {
-                add(DayItem.Header(remindersLabel, tasks.size))
+                if (labelled) add(DayItem.Header(remindersLabel, tasks.size))
                 tasks.forEach { add(DayItem.Task(it)) }
             }
             if (notes.isNotEmpty()) {
-                add(DayItem.Header(notesLabel, notes.size))
+                if (labelled) add(DayItem.Header(notesLabel, notes.size))
                 notes.forEach { add(DayItem.Note(it)) }
             }
         }
@@ -160,7 +172,8 @@ fun ColumnScope.DayItemsCard(
                     itemsIndexed(items, key = { _, item -> item.key }) { index, item ->
                         val rowModifier = if (rowHeight != null) Modifier.height(rowHeight) else Modifier
                         when (item) {
-                            is DayItem.Header -> GroupLabel(item.title, item.count, rowModifier)
+                            is DayItem.Header -> GroupLabel(item.title, item.count)
+                            is DayItem.Earlier -> EarlierRow(item.count, showPast) { showPast = !showPast }
                             is DayItem.Event -> EventRow(item.row, zone, rowModifier) { onOpenEvent(item.row.event.id) }
                             is DayItem.Task -> TaskRow(
                                 row = item.row,
@@ -186,6 +199,7 @@ fun ColumnScope.DayItemsCard(
 private val DayItem.naturalHeight: Dp
     get() = when (this) {
         is DayItem.Header -> 28.dp
+        is DayItem.Earlier -> 40.dp
         is DayItem.Event -> 52.dp
         is DayItem.Task -> 46.dp
         is DayItem.Note -> 50.dp
@@ -194,6 +208,7 @@ private val DayItem.naturalHeight: Dp
 private val DayItem.key: String
     get() = when (this) {
         is DayItem.Header -> "h-$title"
+        is DayItem.Earlier -> "earlier"
         is DayItem.Event -> "e-${row.event.id}"
         is DayItem.Task -> "t-${row.task.id}"
         is DayItem.Note -> "n-${note.id}"
@@ -221,6 +236,22 @@ private fun GroupLabel(title: String, count: Int, modifier: Modifier = Modifier)
             text = "$count",
             style = MaterialTheme.typography.labelMedium,
             color = Eink.Slate,
+        )
+    }
+}
+
+@Composable
+private fun EarlierRow(count: Int, expanded: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(40.dp).einkClickable(onClick = onClick).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        EinkGlyph(if (expanded) Glyph.CaretDown else Glyph.CaretRight, size = 16.dp, tint = Eink.Graphite)
+        Text(
+            text = stringResource(R.string.standby_earlier_many, count),
+            style = MaterialTheme.typography.labelLarge,
+            color = Eink.Graphite,
+            modifier = Modifier.padding(start = 6.dp),
         )
     }
 }

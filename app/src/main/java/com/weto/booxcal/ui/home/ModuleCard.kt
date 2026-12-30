@@ -1,13 +1,13 @@
 package com.weto.booxcal.ui.home
 
-import com.weto.booxcal.ui.planner.eventLabel
+import com.weto.booxcal.ui.planner.shortDay
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListScope
 import com.weto.booxcal.ui.planner.taskLabel
 import com.weto.booxcal.domain.planner.link
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -35,9 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.weto.booxcal.data.local.dao.EventWithCalendar
 import com.weto.booxcal.data.local.dao.TaskWithList
 import com.weto.booxcal.domain.planner.planner
 import com.weto.booxcal.ui.planner.PlannerBadge
@@ -58,7 +56,6 @@ import com.weto.booxcal.ui.theme.EinkDivider
 import com.weto.booxcal.ui.theme.EinkGlyph
 import com.weto.booxcal.ui.theme.EinkHint
 import com.weto.booxcal.ui.theme.EinkIconButton
-import com.weto.booxcal.ui.theme.EinkPalette
 import com.weto.booxcal.ui.theme.EinkRadioCheck
 import com.weto.booxcal.ui.theme.EinkTextField
 import com.weto.booxcal.ui.theme.EinkTileButton
@@ -66,7 +63,6 @@ import com.weto.booxcal.ui.theme.Glyph
 import com.weto.booxcal.ui.theme.HairlineWidth
 import com.weto.booxcal.ui.theme.einkClickable
 import com.weto.booxcal.util.MILLIS_PER_DAY
-import com.weto.booxcal.util.resolveDateTime
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -82,19 +78,16 @@ private val clock: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 /**
  * Módulo inferior.
  *
- * Cuatro accesos, en el mismo orden que la app nativa: escribir, ver todos los
- * recordatorios, ver lo escrito hoy y ver lo que vence. Cuando el elegido es el
- * de escribir, la fila continúa con las herramientas del lápiz en vez de con el
+ * Tres accesos: escribir, los recordatorios y lo escrito ese día. Cuando el
+ * elegido es el de escribir, la fila continúa con las herramientas del lápiz en vez de con el
  * título: es la única forma de que quepan sin robarle alto al lienzo.
  */
 @Composable
 fun ColumnScope.ModuleCard(
     state: HomeUiState,
-    zone: ZoneId,
     onSelectModule: (HomeModule) -> Unit,
     onToggleTask: (Long, Boolean) -> Unit,
     onOpenTask: (Long) -> Unit,
-    onOpenEvent: (Long) -> Unit,
     onOpenAll: (HomeModule) -> Unit,
     onOpenNote: (InkNoteEntity) -> Unit,
     onSaveDayNote: (InkNotebook) -> Unit,
@@ -186,55 +179,78 @@ fun ColumnScope.ModuleCard(
 
             HomeModule.REMINDERS -> RemindersTab(state, onToggleTask, onOpenTask)
             HomeModule.TODAY_NOTES -> DayNotesTab(state, onOpenNote, onEditNote, onRenameNote, onDeleteNote)
-            HomeModule.DUE -> DueTab(state, zone, onToggleTask, onOpenTask, onOpenEvent)
         }
     }
 }
 
 // --- Recordatorios ----------------------------------------------------------
 
-/** Todos los pendientes, tengan fecha o no, y lo completado detrás. */
+/**
+ * Primero lo atrasado y lo del día elegido, a una línea cada cosa. Lo de otros
+ * días, lo que no tiene fecha y lo hecho quedan plegados.
+ */
 @Composable
 private fun RemindersTab(
     state: HomeUiState,
     onToggle: (Long, Boolean) -> Unit,
     onOpen: (Long) -> Unit,
 ) {
+    var upcomingExpanded by remember { mutableStateOf(false) }
+    var undatedExpanded by remember { mutableStateOf(false) }
     var completedExpanded by remember { mutableStateOf(false) }
+    val groups = state.reminders
+    val today = LocalDate.now()
 
-    if (state.allReminders.isEmpty() && state.completedReminders.isEmpty()) {
-        EmptyModule(stringResource(R.string.module_no_reminders))
-        return
+    val overdueLabel = stringResource(R.string.section_overdue)
+    val dayLabel = if (state.selected == today) stringResource(R.string.common_today) else shortDay(state.selected)
+    val upcomingLabel = stringResource(R.string.module_upcoming)
+    val undatedLabel = stringResource(R.string.common_no_date)
+
+    fun LazyListScope.rows(tasks: List<TaskWithList>, showDate: Boolean) {
+        items(tasks, key = { "pending-${it.task.id}" }) { row ->
+            ReminderRow(row, completed = false, today, showDate, { onToggle(row.task.id, it) }, { onOpen(row.task.id) })
+            EinkDivider(Modifier.padding(horizontal = 14.dp))
+        }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        // Con diez o más pendientes, las filas se ajustan para que quepan
-        // nueve y media: la media fila de abajo dice, sin más, que hay que
-        // desplazar para ver el resto. Con menos, cada fila mide lo suyo.
-        val rowHeight: Dp? =
-            if (state.allReminders.size >= REMINDER_ROWS_THRESHOLD) maxHeight / VISIBLE_REMINDER_ROWS else null
-        val today = LocalDate.now()
-
-        LazyColumn(Modifier.fillMaxSize()) {
-            items(state.allReminders, key = { "pending-${it.task.id}" }) { row ->
-                ReminderRow(
-                    row = row,
-                    completed = false,
-                    today = today,
-                    onToggle = { onToggle(row.task.id, it) },
-                    onClick = { onOpen(row.task.id) },
-                    modifier = if (rowHeight != null) Modifier.height(rowHeight - HairlineWidth) else Modifier,
-                    compact = rowHeight != null,
-                )
-                EinkDivider(color = Eink.Border)
-            }
-
-            completedSection(state, completedExpanded, { completedExpanded = it }, today, onToggle, onOpen)
+    LazyColumn(Modifier.fillMaxSize()) {
+        if (groups.overdue.isNotEmpty()) {
+            item(key = "overdue") { SectionLabel("$overdueLabel · ${groups.overdue.size}", Accent.Today) }
+            rows(groups.overdue, showDate = true)
         }
+        item(key = "day") { SectionLabel(if (groups.day.isEmpty()) dayLabel else "$dayLabel · ${groups.day.size}") }
+        if (groups.day.isEmpty()) {
+            item(key = "day-empty") { EinkHint(stringResource(R.string.module_day_clear), Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) }
+        }
+        rows(groups.day, showDate = false)
+        if (groups.upcoming.isNotEmpty()) {
+            item(key = "upcoming") { FoldHeader("$upcomingLabel (${groups.upcoming.size})", upcomingExpanded) { upcomingExpanded = it } }
+            if (upcomingExpanded) rows(groups.upcoming, showDate = true)
+        }
+        if (groups.undated.isNotEmpty()) {
+            item(key = "undated") { FoldHeader("$undatedLabel (${groups.undated.size})", undatedExpanded) { undatedExpanded = it } }
+            if (undatedExpanded) rows(groups.undated, showDate = false)
+        }
+        completedSection(state, completedExpanded, { completedExpanded = it }, today, onToggle, onOpen)
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.completedSection(
+@Composable
+private fun FoldHeader(label: String, expanded: Boolean, onExpand: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .einkClickable { onExpand(!expanded) }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        EinkGlyph(if (expanded) Glyph.CaretDown else Glyph.CaretRight, size = 16.dp, tint = Eink.Graphite)
+        Spacer(Modifier.width(6.dp))
+        Text(text = label, style = MaterialTheme.typography.labelLarge, color = Eink.Graphite)
+    }
+}
+
+private fun LazyListScope.completedSection(
     state: HomeUiState,
     completedExpanded: Boolean,
     onExpand: (Boolean) -> Unit,
@@ -244,64 +260,34 @@ private fun androidx.compose.foundation.lazy.LazyListScope.completedSection(
 ) {
     if (state.completedReminders.isNotEmpty()) {
         item(key = "completed-header") {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .einkClickable { onExpand(!completedExpanded) }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                EinkGlyph(
-                    glyph = if (completedExpanded) Glyph.CaretDown else Glyph.CaretRight,
-                    size = 16.dp,
-                    tint = Eink.Graphite,
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.module_completed_count, state.completedReminders.size),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Eink.Graphite,
-                )
-            }
+            FoldHeader(stringResource(R.string.module_completed_count, state.completedReminders.size), completedExpanded, onExpand)
         }
 
         if (completedExpanded) {
             items(state.completedReminders, key = { "done-${it.task.id}" }) { row ->
-                ReminderRow(
-                    row = row,
-                    completed = true,
-                    today = today,
-                    onToggle = { onToggle(row.task.id, it) },
-                    onClick = { onOpen(row.task.id) },
-                )
-                EinkDivider(color = Eink.Border)
+                ReminderRow(row, completed = true, today, showDate = true, { onToggle(row.task.id, it) }, { onOpen(row.task.id) })
+                EinkDivider(Modifier.padding(horizontal = 14.dp))
             }
         }
     }
 }
 
-/** A partir de cuántos pendientes se ajusta el alto de fila, y cuántas filas se enseñan. */
-private const val REMINDER_ROWS_THRESHOLD = 10
-private const val VISIBLE_REMINDER_ROWS = 9.5f
-
+/** Una tarea en una línea. La fecha solo sale donde el grupo no la dice ya. */
 @Composable
 private fun ReminderRow(
     row: TaskWithList,
     completed: Boolean,
     today: LocalDate,
+    showDate: Boolean,
     onToggle: (Boolean) -> Unit,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    compact: Boolean = false,
 ) {
-    val task = row.task
-    val due = task.dueDayMillis?.let { LocalDate.ofEpochDay(Math.floorDiv(it, MILLIS_PER_DAY)) }
+    val due = row.task.dueDayMillis?.let { LocalDate.ofEpochDay(Math.floorDiv(it, MILLIS_PER_DAY)) }
     val overdue = !completed && due != null && due.isBefore(today)
-    val dueToday = !completed && due == today
-    val reminderDate = rememberDateFormat(R.string.pattern_dd_month_year)
+    val dayFormat = rememberDateFormat(R.string.pattern_day_month)
 
     Row(
-        modifier
+        Modifier
             .fillMaxWidth()
             .einkClickable(onClick = onClick)
             .padding(start = 6.dp, end = 14.dp),
@@ -309,74 +295,40 @@ private fun ReminderRow(
     ) {
         EinkRadioCheck(checked = completed, onCheckedChange = onToggle)
         PlannerBadge(row)
-        Spacer(Modifier.width(4.dp))
-        Column(Modifier.weight(1f).padding(vertical = if (compact) 4.dp else 8.dp)) {
-            Text(
-                text = row.planner.text.ifBlank { stringResource(R.string.common_untitled) },
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = if (completed) Eink.Slate else Eink.Black,
-                textDecoration = if (completed) TextDecoration.LineThrough else null,
-                // Con el alto de fila ajustado solo cabe una línea de título.
-                maxLines = if (compact) 1 else 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(top = 2.dp),
-            ) {
-                // Lo que vence hoy y lo ya vencido se marcan con una etiqueta
-                // que salta a la vista; la fecha toma el mismo tono.
-                if (overdue) DuePill(stringResource(R.string.module_overdue_pill), Accent.Today)
-                if (dueToday) DuePill(stringResource(R.string.common_today), Eink.Black)
-                Text(
-                    // Sin fecha se dice explícitamente: un recordatorio sin
-                    // fecha no sale en el calendario y conviene que se note.
-                    // La fecha va siempre en negro y negrita, que es como se
-                    // lee bien; solo lo vencido cambia al rojo y lo hecho al gris.
-                    text = due?.format(reminderDate)?.replace(".", "") ?: stringResource(R.string.common_no_date),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (completed) null else FontWeight.SemiBold,
-                    color = when {
-                        completed -> Eink.Slate
-                        overdue -> Accent.Today
-                        else -> Eink.Black
-                    },
-                    textDecoration = if (completed) TextDecoration.LineThrough else null,
-                )
-                row.link.taskLabel()?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Eink.Graphite,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-        Box(
-            Modifier
-                .size(6.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(EinkPalette.forArgb(row.listColorArgb))
+        Text(
+            text = row.planner.text.ifBlank { stringResource(R.string.common_untitled) },
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = if (completed) Eink.Slate else Eink.Black,
+            textDecoration = if (completed) TextDecoration.LineThrough else null,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
         )
+        row.link.taskLabel()?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Eink.Graphite,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 180.dp).padding(end = 8.dp),
+            )
+        }
+        if (showDate && due != null) {
+            Text(
+                text = if (due == today) stringResource(R.string.common_today) else due.format(dayFormat).replace(".", ""),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (completed) null else FontWeight.SemiBold,
+                color = when {
+                    completed -> Eink.Slate
+                    overdue -> Accent.Today
+                    else -> Eink.Black
+                },
+                maxLines = 1,
+            )
+        }
     }
-}
-
-/** Etiqueta rellena con texto blanco: «Vencido», «Hoy». */
-@Composable
-private fun DuePill(label: String, color: Color) {
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelSmall,
-        color = Eink.White,
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(color)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
-    )
 }
 
 // --- Notas del día ----------------------------------------------------------
@@ -555,104 +507,14 @@ private fun RenameNoteDialog(initial: String, onDismiss: () -> Unit, onConfirm: 
     }
 }
 
-// --- Vencidos y hoy ---------------------------------------------------------
-
-/** Lo que reclama atención ahora: lo que venció y lo que toca hoy. */
 @Composable
-private fun DueTab(
-    state: HomeUiState,
-    zone: ZoneId,
-    onToggle: (Long, Boolean) -> Unit,
-    onOpenTask: (Long) -> Unit,
-    onOpenEvent: (Long) -> Unit,
-) {
-    if (state.dueReminders.isEmpty() && state.todayEvents.isEmpty()) {
-        EmptyModule(stringResource(R.string.module_nothing_due))
-        return
-    }
-
-    val today = LocalDate.now()
-    LazyColumn(Modifier.fillMaxSize()) {
-        if (state.dueReminders.isNotEmpty()) {
-            item(key = "due-header") { SectionLabel(stringResource(R.string.common_reminders)) }
-            items(state.dueReminders, key = { "due-${it.task.id}" }) { row ->
-                ReminderRow(
-                    row = row,
-                    completed = false,
-                    today = today,
-                    onToggle = { onToggle(row.task.id, it) },
-                    onClick = { onOpenTask(row.task.id) },
-                )
-                EinkDivider(color = Eink.Border)
-            }
-        }
-        if (state.todayEvents.isNotEmpty()) {
-            item(key = "events-header") { SectionLabel(stringResource(R.string.module_events_today)) }
-            items(state.todayEvents, key = { "today-event-${it.event.id}" }) { row ->
-                EventRow(row, zone) { onOpenEvent(row.event.id) }
-                EinkDivider(Modifier.padding(horizontal = 14.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun SectionLabel(text: String) {
+private fun SectionLabel(text: String, color: Color = Eink.Black) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelLarge,
-        color = Eink.Graphite,
-        modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 4.dp),
+        style = MaterialTheme.typography.titleMedium,
+        color = color,
+        modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 2.dp),
     )
-}
-
-@Composable
-private fun EventRow(row: EventWithCalendar, zone: ZoneId, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .einkClickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .width(3.dp)
-                .size(width = 3.dp, height = 26.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(EinkPalette.forArgb(row.accentArgb))
-        )
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = if (row.event.allDay) {
-                "—"
-            } else {
-                resolveDateTime(row.event.startMillis, false, zone).toLocalTime().format(clock)
-            },
-            style = MaterialTheme.typography.labelLarge,
-            color = Eink.Graphite,
-            modifier = Modifier.width(48.dp),
-        )
-        val purpose = row.link.eventLabel()
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = row.event.title.ifBlank { stringResource(R.string.common_untitled) },
-                style = MaterialTheme.typography.bodyLarge,
-                color = Eink.Black,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (purpose != null) {
-                Text(
-                    text = purpose,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Eink.Graphite,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
 }
 
 @Composable

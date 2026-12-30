@@ -135,11 +135,8 @@
     <string name="home_next_month">Mes siguiente</string>
     <string name="home_module_note">Nota rápida</string>
     <string name="home_module_day_notes">Notas del día</string>
-    <string name="home_module_due">Vencidos y hoy</string>
     <string name="module_see_all">Ver todo</string>
-    <string name="module_no_reminders">No hay recordatorios</string>
     <string name="module_completed_count">Completadas (%1$d)</string>
-    <string name="module_overdue_pill">Vencido</string>
     <string name="module_no_notes_today">Este día no tiene notas</string>
     <string name="note_at_time">Nota de las %1$s</string>
     <string name="module_edit_note">Editar la nota</string>
@@ -149,9 +146,7 @@
     <string name="note_title_dialog">Título de la nota</string>
     <string name="note_title_placeholder">Sin título</string>
     <string name="note_title_save">Guardar el título</string>
-    <string name="module_nothing_due">Nada vencido ni para hoy</string>
-    <string name="module_events_today">Eventos de hoy</string>
-    <string name="day_items_title">Elementos del día %1$s</string>
+    <string name="day_items_title">Agenda del %1$s</string>
     <string name="day_items_empty">Nada este día</string>
     <string name="day_items_add_event">Añadir evento</string>
     <string name="day_items_all">Todo</string>
@@ -569,7 +564,6 @@
     <string name="link_hint_event_role">Sale en la brújula, en ese rol.</string>
     <string name="strip_none">Todavía no eliges las piedras grandes de esta semana</string>
     <string name="strip_waiting">Piedras por colocar en esta semana: %1$d</string>
-    <string name="strip_all_done">Hechas todas las piedras grandes de la semana</string>
     <string name="compass_waiting_hint">Piedras sin día o de semanas pasadas</string>
     <string name="compass_schedule">Apartar hora</string>
     <string name="compass_add_step">+ Paso</string>
@@ -602,6 +596,23 @@
     <string name="standby_sent_message">Imagen enviada al Boox. Apaga la pantalla para verla. Si sigue saliendo el reloj, elige «Imagen» en los ajustes de pantalla de reposo del Boox y usa booxcal-reposo, en la carpeta Pictures/BooxCal.</string>
     <string name="standby_off_message">BooxCal ya no actualiza la pantalla de reposo. Para volver al reloj, elígelo en los ajustes del Boox.</string>
     <string name="standby_failed_message">No se pudo crear la pantalla de reposo: %1$s</string>
+    <string name="standby_week">Semana %1$d</string>
+    <string name="standby_agenda">Agenda</string>
+    <string name="standby_tasks">Tareas</string>
+    <string name="standby_earlier_one">%1$d anterior</string>
+    <string name="standby_earlier_many">%1$d anteriores</string>
+    <string name="standby_open_one">%1$d pendiente</string>
+    <string name="standby_open_many">%1$d pendientes</string>
+    <string name="standby_done_one">%1$d hecha</string>
+    <string name="standby_done_many">%1$d hechas</string>
+    <string name="standby_progress">%1$d de %2$d hechas</string>
+    <string name="standby_day_over">Nada más por hoy</string>
+    <string name="standby_no_tasks">Sin tareas para hoy</string>
+    <string name="standby_all_done">Todo hecho por hoy</string>
+    <string name="standby_updated">Actualizado %1$s</string>
+    <string name="rock_steps">%1$d/%2$d pasos</string>
+    <string name="module_upcoming">Próximas</string>
+    <string name="module_day_clear">Nada pendiente para este día</string>
     <string-array name="compass_role_suggestions">
         <item>Afilar la sierra</item>
         <item>Profesional</item>

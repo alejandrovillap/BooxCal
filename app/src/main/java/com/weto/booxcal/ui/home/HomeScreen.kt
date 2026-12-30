@@ -1,6 +1,6 @@
 package com.weto.booxcal.ui.home
 
-import com.weto.booxcal.ui.planner.WeekStrip
+import com.weto.booxcal.ui.planner.WeekRocksCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -129,13 +129,15 @@ fun HomeScreen(
             )
 
             // La semana siempre a la vista: las piedras no se olvidan entre
-            // las tareas del día. Quien no usa la brújula no ve la franja.
+            // las tareas del día. Quien no usa la brújula no ve la tarjeta.
             if (state.mission.isNotBlank() || state.week.roles.isNotEmpty() || state.week.waiting.isNotEmpty()) {
-                WeekStrip(
+                WeekRocksCard(
                     mission = state.mission,
                     week = state.week,
                     onOpenCompass = onOpenCompass,
                     onOpenMission = onOpenMission,
+                    onOpenRock = onOpenTask,
+                    onToggleRock = viewModel::toggleTask,
                     modifier = Modifier.padding(horizontal = 8.dp),
                 )
                 Spacer(Modifier.height(8.dp))
@@ -161,8 +163,9 @@ fun HomeScreen(
                 EinkCard(Modifier.weight(1f).fillMaxSize()) {
                     DayItemsCard(
                         events = state.dayEvents,
-                        tasks = state.dayTasks,
-                        notes = state.dayNotes,
+                        // Lo que ya lista el módulo de abajo no se repite aquí.
+                        tasks = if (state.module == HomeModule.REMINDERS) emptyList() else state.dayTasks,
+                        notes = if (state.module == HomeModule.TODAY_NOTES) emptyList() else state.dayNotes,
                         date = state.selected,
                         zone = zone,
                         onOpenEvent = onOpenEvent,
@@ -184,11 +187,9 @@ fun HomeScreen(
             ) {
                 ModuleCard(
                     state = state,
-                    zone = zone,
                     onSelectModule = viewModel::setModule,
                     onToggleTask = viewModel::toggleTask,
                     onOpenTask = onOpenTask,
-                    onOpenEvent = onOpenEvent,
                     onSaveDayNote = viewModel::saveDayNote,
                     onNoteText = viewModel::setDayNoteText,
                     onNewSheet = viewModel::newSheet,
@@ -210,7 +211,7 @@ fun HomeScreen(
                     },
                     onOpenAll = { module ->
                         when (module) {
-                            HomeModule.REMINDERS, HomeModule.DUE -> onOpenTasks()
+                            HomeModule.REMINDERS -> onOpenTasks()
                             HomeModule.NOTE, HomeModule.TODAY_NOTES ->
                                 onOpenDayNote(state.selected)
                         }
@@ -466,4 +467,4 @@ private fun syncStatusText(state: HomeUiState): String = when {
 }
 
 /** Part of the height (bar excluded) for the month and the day's items; the rest for the modules. */
-private const val TOP_FRACTION = 0.43f
+private const val TOP_FRACTION = 0.46f

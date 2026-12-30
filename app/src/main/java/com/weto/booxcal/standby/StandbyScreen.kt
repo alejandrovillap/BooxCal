@@ -1,5 +1,11 @@
 package com.weto.booxcal.standby
 
+import kotlinx.coroutines.flow.catch
+import com.weto.booxcal.util.toMillis
+import java.util.Locale
+import java.time.temporal.IsoFields
+import java.time.LocalTime
+import java.time.LocalDateTime
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
@@ -69,7 +75,8 @@ object StandbyScreen {
     /** Se espera a que acabe la ráfaga de cambios de una edición o una bajada. */
     private const val SETTLE_MILLIS = 1_000L
 
-    private val today = MutableStateFlow(LocalDate.now())
+    /** Solo sirve para saber el día y qué eventos ya acabaron. */
+    private val clock = MutableStateFlow(LocalDateTime.now())
     private val mutex = Mutex()
 
     @Volatile
@@ -93,24 +100,29 @@ object StandbyScreen {
         }
     }
 
-    /** Por si ha cambiado el día. */
-    fun checkDay() {
-        today.value = LocalDate.now()
+    /** Por si ha cambiado el día o ha acabado algún evento. */
+    fun checkClock() {
+        clock.value = LocalDateTime.now()
     }
 
     /** Lo que pide el usuario a mano: el Boox enseña su propio aviso de si ha valido. */
     suspend fun applyNow(context: Context) {
-        checkDay()
-        publish(context, content().first(), showHint = true)
+        checkClock()
+        publish(context, watch().first(), showHint = true)
     }
 
+    /** Un fallo aquí deja la pantalla de reposo como estaba; nunca cierra la app. */
     fun content(): Flow<StandbyContent> =
-        combine(Graph.settings.settings.map { it.relevant() }.distinctUntilChanged(), today) { s, day -> s to day }
-            .flatMapLatest { (settings, day) ->
+        watch().catch { Log.w(TAG, "No se pudo preparar la pantalla de reposo", it) }
+
+    private fun watch(): Flow<StandbyContent> =
+        combine(Graph.settings.settings.map { it.relevant() }.distinctUntilChanged(), clock) { s, now -> s to now }
+            .flatMapLatest { (settings, now) ->
+                val day = now.toLocalDate()
                 combine(
                     Graph.taskRepository.observeVisible(),
                     Graph.eventRepository.observeRange(day, day.plusDays(1), ZoneId.systemDefault()),
-                ) { tasks, events -> build(settings, day, tasks, events) }
+                ) { tasks, events -> build(settings, now, tasks, events) }
             }
             .distinctUntilChanged()
 
@@ -121,11 +133,12 @@ object StandbyScreen {
 
     private fun build(
         settings: AppSettings,
-        day: LocalDate,
+        now: LocalDateTime,
         tasks: List<TaskWithList>,
         events: List<EventWithCalendar>,
     ): StandbyContent {
         val zone = ZoneId.systemDefault()
+        val day = now.toLocalDate()
         val locale = AppLocale.locale(Graph.appContext)
         fun format(date: LocalDate, pattern: String) = date.format(DateTimeFormatter.ofPattern(pattern, locale)).replace(".", "")
         fun capital(text: String) = text.replaceFirstChar { it.titlecase(locale) }
@@ -136,45 +149,69 @@ object StandbyScreen {
         val rocks = (week.rocks.sortedBy { it.done }.map { it.row } + week.waiting).map { row ->
             val isDone = row.task.completedAt != null
             val due = row.task.dueDayMillis?.let { format(LocalDate.ofEpochDay(Math.floorDiv(it, MILLIS_PER_DAY)), "EEE d") }
-            StandbyContent.Line(
-                lead = if (isDone) "✓" else "◆",
+            StandbyContent.Rock(
                 text = row.planner.text.ifBlank { untitled },
                 detail = listOfNotNull(row.link.role, due).joinToString(" · "),
                 done = isDone,
             )
         }
-        val bucket = buildDayBuckets(day, day.plusDays(1), events, tasks, emptySet(), zone).getValue(day)
-        val dayLines = bucket.banners.map { StandbyContent.Line("•", it.event.title.ifBlank { untitled }, text(R.string.common_all_day)) } +
-            bucket.timed.map {
-                val time = resolveDateTime(it.event.startMillis, false, zone).toLocalTime().format(CLOCK)
-                StandbyContent.Line(time, it.event.title.ifBlank { untitled })
-            } +
-            bucket.tasks.filter { it.task.completedAt == null }.map {
-                StandbyContent.Line(it.planner.tag.label.ifEmpty { "–" }, it.planner.text.ifBlank { untitled })
-            }
 
         return StandbyContent(
             today = day,
             weekday = capital(format(day, "EEEE")),
             month = capital(day.format(DateFormats.literal("LLLL yyyy", locale))),
+            weekLabel = text(R.string.standby_week, day.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)),
             weekStart = settings.weekStart,
             dayLetters = (0L..6L).map { format(day.startOfWeek(settings.weekStart).plusDays(it), "EEEEE").uppercase(locale) },
             mission = settings.mission.mission,
             values = settings.mission.valueList.joinToString("  ·  "),
-            rocks = StandbyContent.Section(
+            rocks = StandbyContent.Rocks(
                 title = text(R.string.standby_rocks).uppercase(locale),
                 lines = rocks,
                 empty = text(R.string.strip_none),
                 count = if (week.rocks.isEmpty()) "" else "$done/${week.rocks.size}",
             ),
-            day = if (!settings.standbyShowDay) null else StandbyContent.Section(
-                title = text(R.string.common_today).uppercase(locale),
-                lines = dayLines,
-                empty = text(R.string.standby_free_day),
-            ),
-            moreFormat = text(R.string.standby_more),
+            day = if (settings.standbyShowDay) buildDay(now, tasks, events, untitled, zone, locale) else null,
+            // Sin dar formato: el número lo pone el dibujo.
+            moreFormat = Graph.appContext.getString(R.string.standby_more),
         )
     }
+
+    private fun buildDay(
+        now: LocalDateTime,
+        tasks: List<TaskWithList>,
+        events: List<EventWithCalendar>,
+        untitled: String,
+        zone: ZoneId,
+        locale: Locale,
+    ): StandbyContent.Day {
+        val day = now.toLocalDate()
+        val bucket = buildDayBuckets(day, day.plusDays(1), events, tasks, emptySet(), zone).getValue(day)
+        val (past, ahead) = bucket.timed.partition { it.event.endMillis <= now.toMillis(zone) }
+        val (done, open) = bucket.tasks.partition { it.task.completedAt != null }
+        val eventCount = bucket.banners.size + bucket.timed.size
+        return StandbyContent.Day(
+            agendaTitle = text(R.string.standby_agenda).uppercase(locale),
+            agendaCount = if (eventCount == 0) "" else count(eventCount, R.string.widget_events_one, R.string.widget_events_many),
+            allDay = bucket.banners.map { it.event.title.ifBlank { untitled } },
+            earlier = if (past.isEmpty()) null else count(past.size, R.string.standby_earlier_one, R.string.standby_earlier_many),
+            events = ahead.map {
+                val time = resolveDateTime(it.event.startMillis, false, zone).toLocalTime().format(CLOCK)
+                StandbyContent.Event(time, it.event.title.ifBlank { untitled })
+            },
+            agendaEmpty = text(if (past.isEmpty()) R.string.standby_free_day else R.string.standby_day_over),
+            tasksTitle = text(R.string.standby_tasks).uppercase(locale),
+            tasksCount = if (open.isEmpty()) "" else count(open.size, R.string.standby_open_one, R.string.standby_open_many),
+            tasks = open.map { StandbyContent.Task(it.planner.tag.label, it.planner.text.ifBlank { untitled }) },
+            tasksEmpty = text(if (done.isEmpty()) R.string.standby_no_tasks else R.string.standby_all_done),
+            doneText = if (done.isEmpty()) null else count(done.size, R.string.standby_done_one, R.string.standby_done_many),
+            done = done.size,
+            total = bucket.tasks.size,
+            progress = text(R.string.standby_progress, done.size, bucket.tasks.size),
+        )
+    }
+
+    private fun count(n: Int, @StringRes one: Int, @StringRes many: Int) = text(if (n == 1) one else many, n)
 
     private suspend fun publish(context: Context, content: StandbyContent, showHint: Boolean) = mutex.withLock {
         withContext(Dispatchers.IO) {
@@ -188,7 +225,8 @@ object StandbyScreen {
     fun render(content: StandbyContent, width: Int, height: Int): Bitmap {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(Color.WHITE)
-        drawStandby(content, BitmapCanvas(bitmap))
+        val stamp = text(R.string.standby_updated, LocalTime.now().format(CLOCK)) + " · BooxCal"
+        drawStandby(content, stamp, BitmapCanvas(bitmap))
         return bitmap
     }
 
@@ -242,7 +280,7 @@ object StandbyScreen {
         return path(id) ?: throw IOException("$created")
     }
 
-    private fun text(@StringRes id: Int): String = Graph.appContext.getString(id)
+    private fun text(@StringRes id: Int, vararg args: Any): String = Graph.appContext.getString(id, *args)
 
     private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 }
@@ -253,29 +291,35 @@ private class BitmapCanvas(bitmap: Bitmap) : StandbyCanvas {
     override val width = bitmap.width.toFloat()
     override val height = bitmap.height.toFloat()
 
-    private fun font(size: Float, bold: Boolean) {
+    private fun font(size: Float, font: StandbyFont) {
+        paint.style = Paint.Style.FILL
         paint.textSize = size
-        paint.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        paint.typeface = when (font) {
+            StandbyFont.LIGHT -> LIGHT_FACE
+            StandbyFont.NORMAL -> Typeface.DEFAULT
+            StandbyFont.BOLD -> Typeface.DEFAULT_BOLD
+        }
     }
 
-    override fun measure(text: String, size: Float, bold: Boolean): Float {
-        font(size, bold)
+    override fun measure(text: String, size: Float, font: StandbyFont): Float {
+        font(size, font)
         return paint.measureText(text)
     }
 
-    override fun text(text: String, x: Float, baseline: Float, size: Float, bold: Boolean, gray: Int) {
-        font(size, bold)
+    override fun text(text: String, x: Float, baseline: Float, size: Float, font: StandbyFont, gray: Int) {
+        font(size, font)
         paint.color = Color.rgb(gray, gray, gray)
         canvas.drawText(text, x, baseline, paint)
     }
 
-    override fun line(x1: Float, x2: Float, y: Float, thickness: Float, gray: Int) {
+    override fun box(x: Float, y: Float, width: Float, height: Float, radius: Float, gray: Int, stroke: Float?) {
         paint.color = Color.rgb(gray, gray, gray)
-        canvas.drawRect(x1, y, x2, y + thickness.coerceAtLeast(1f), paint)
+        paint.style = if (stroke == null) Paint.Style.FILL else Paint.Style.STROKE
+        paint.strokeWidth = stroke?.coerceAtLeast(1f) ?: 0f
+        canvas.drawRoundRect(x, y, x + width, y + height, radius, radius, paint)
     }
 
-    override fun box(x: Float, y: Float, width: Float, height: Float) {
-        paint.color = Color.BLACK
-        canvas.drawRoundRect(x, y, x + width, y + height, height / 5, height / 5, paint)
+    private companion object {
+        val LIGHT_FACE: Typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
     }
 }

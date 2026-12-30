@@ -477,7 +477,7 @@ private fun StandbyCard(
     val preview = remember(content) {
         content?.let {
             val (width, height) = StandbyScreen.screenSize(context)
-            StandbyScreen.render(it, PREVIEW_WIDTH_PX, PREVIEW_WIDTH_PX * height / width).asImageBitmap()
+            runCatching { StandbyScreen.render(it, PREVIEW_WIDTH_PX, PREVIEW_WIDTH_PX * height / width).asImageBitmap() }.getOrNull()
         }
     }
     SettingsCard(stringResource(R.string.standby_title)) {

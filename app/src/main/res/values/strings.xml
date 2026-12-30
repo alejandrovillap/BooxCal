@@ -135,11 +135,8 @@
     <string name="home_next_month">Next month</string>
     <string name="home_module_note">Quick note</string>
     <string name="home_module_day_notes">Notes of the day</string>
-    <string name="home_module_due">Overdue and today</string>
     <string name="module_see_all">See all</string>
-    <string name="module_no_reminders">No reminders</string>
     <string name="module_completed_count">Completed (%1$d)</string>
-    <string name="module_overdue_pill">Overdue</string>
     <string name="module_no_notes_today">This day has no notes</string>
     <string name="note_at_time">Note at %1$s</string>
     <string name="module_edit_note">Edit the note</string>
@@ -149,9 +146,7 @@
     <string name="note_title_dialog">Note title</string>
     <string name="note_title_placeholder">Untitled</string>
     <string name="note_title_save">Save the title</string>
-    <string name="module_nothing_due">Nothing overdue or due today</string>
-    <string name="module_events_today">Today\'s events</string>
-    <string name="day_items_title">Items of %1$s</string>
+    <string name="day_items_title">Schedule for %1$s</string>
     <string name="day_items_empty">Nothing on this day</string>
     <string name="day_items_add_event">Add event</string>
     <string name="day_items_all">All</string>
@@ -569,7 +564,6 @@
     <string name="link_hint_event_role">The compass shows it in that role.</string>
     <string name="strip_none">You have not chosen the big rocks of this week yet</string>
     <string name="strip_waiting">Rocks to place in this week: %1$d</string>
-    <string name="strip_all_done">All the big rocks of the week are done</string>
     <string name="compass_waiting_hint">Rocks with no day or from past weeks</string>
     <string name="compass_schedule">Set aside time</string>
     <string name="compass_add_step">+ Step</string>
@@ -602,6 +596,23 @@
     <string name="standby_sent_message">Image sent to the Boox. Turn the screen off to see it. If the clock is still there, choose “Image” in the screensaver settings of the Boox and use booxcal-reposo, in the Pictures/BooxCal folder.</string>
     <string name="standby_off_message">BooxCal no longer updates the sleep screen. To get the clock back, choose it in the Boox settings.</string>
     <string name="standby_failed_message">The sleep screen could not be created: %1$s</string>
+    <string name="standby_week">Week %1$d</string>
+    <string name="standby_agenda">Schedule</string>
+    <string name="standby_tasks">Tasks</string>
+    <string name="standby_earlier_one">%1$d earlier</string>
+    <string name="standby_earlier_many">%1$d earlier</string>
+    <string name="standby_open_one">%1$d open</string>
+    <string name="standby_open_many">%1$d open</string>
+    <string name="standby_done_one">%1$d done</string>
+    <string name="standby_done_many">%1$d done</string>
+    <string name="standby_progress">%1$d of %2$d done</string>
+    <string name="standby_day_over">Nothing else today</string>
+    <string name="standby_no_tasks">No tasks for today</string>
+    <string name="standby_all_done">All done for today</string>
+    <string name="standby_updated">Updated %1$s</string>
+    <string name="rock_steps">%1$d/%2$d steps</string>
+    <string name="module_upcoming">Upcoming</string>
+    <string name="module_day_clear">Nothing pending for this day</string>
     <string-array name="compass_role_suggestions">
         <item>Sharpen the saw</item>
         <item>Professional</item>
