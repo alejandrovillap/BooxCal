@@ -1,6 +1,8 @@
 package com.weto.booxcal.data.sync
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConflictPolicyTest {
@@ -58,5 +60,19 @@ class ConflictPolicyTest {
     @Test
     fun `el borrado que anuncia la coleccion de origen tras una mudanza se ignora`() {
         assertEquals(RemoteAction.IGNORE, resolve(local(here = false), remoteDeleted = true))
+    }
+
+    @Test
+    fun `lo que vuelve a venir sin cambios no se reaplica`() {
+        assertTrue(isAlreadyApplied(local(), remoteDeleted = false, sameVersion = true))
+    }
+
+    @Test
+    fun `lo nuevo, lo editado, lo borrado y lo mudado si se procesa`() {
+        assertFalse(isAlreadyApplied(null, remoteDeleted = false, sameVersion = false))
+        assertFalse(isAlreadyApplied(local(), remoteDeleted = false, sameVersion = false))
+        assertFalse(isAlreadyApplied(local(), remoteDeleted = true, sameVersion = true))
+        assertFalse(isAlreadyApplied(local(dirty = true), remoteDeleted = false, sameVersion = true))
+        assertFalse(isAlreadyApplied(local(here = false), remoteDeleted = false, sameVersion = true))
     }
 }

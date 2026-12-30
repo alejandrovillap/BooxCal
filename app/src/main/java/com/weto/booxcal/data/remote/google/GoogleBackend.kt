@@ -171,7 +171,7 @@ class GoogleBackend(
     ): RemotePage<RemoteTask> = runApi {
         // Google Tasks no tiene syncToken. El delta se hace con updatedMin, que
         // solo filtra por fecha de modificación: la lista completa la primera vez.
-        val updatedMin = cursor?.sinceMillis?.let { Rfc3339.formatInstant(it) }
+        val updatedMin = cursor?.sinceMillis?.let { Rfc3339.formatInstant(taskDeltaStart(it)) }
         val items = mutableListOf<RemoteTask>()
         var pageToken: String? = null
         // Se fija antes de pedir nada: si se tomara después, los cambios

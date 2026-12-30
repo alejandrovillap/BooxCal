@@ -30,6 +30,14 @@ enum class RemoteAction {
 }
 
 /**
+ * Lo que llega ya está aplicado: la misma versión, sin cambios aquí. Las tareas
+ * se piden con margen, así que las recientes vuelven a venir en cada bajada.
+ */
+fun isAlreadyApplied(local: LocalState?, remoteDeleted: Boolean, sameVersion: Boolean): Boolean =
+    local != null && sameVersion && !remoteDeleted &&
+        !local.dirty && !local.deleted && local.inPulledCollection
+
+/**
  * Qué hacer con un cambio que llega del servidor. Función pura: aquí se decide
  * qué versión sobrevive, y un error significa perder datos del usuario.
  */

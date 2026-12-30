@@ -652,11 +652,14 @@ class SyncEngine(
         val remoteId = remote.remoteId ?: return false
         val mapping = syncMapDao.forRemote(backend.id, SyncEntityType.TASK, remoteId)
         val local = mapping?.let { taskDao.getById(it.localId) }
+        val state = local?.let { LocalState(it.dirty, it.deleted, it.updatedAt, it.taskListId == list.id) }
+        val sameVersion = remote.etag != null && remote.etag == mapping?.etag
+        if (isAlreadyApplied(state, remote.deleted, sameVersion)) return false
         val action = resolveRemote(
-            local = local?.let { LocalState(it.dirty, it.deleted, it.updatedAt, it.taskListId == list.id) },
+            local = state,
             remoteDeleted = remote.deleted,
             remoteUpdatedAt = remote.updatedAtMillis,
-            sameVersion = remote.etag != null && remote.etag == mapping?.etag,
+            sameVersion = sameVersion,
         )
 
         if (local == null) {
