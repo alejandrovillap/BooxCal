@@ -1,6 +1,7 @@
 package com.weto.booxcal.domain.usecase
 
 import com.weto.booxcal.data.local.dao.TaskWithList
+import com.weto.booxcal.domain.planner.pendingOrder
 import com.weto.booxcal.util.MILLIS_PER_DAY
 import java.time.LocalDate
 
@@ -75,9 +76,3 @@ fun buildTaskSections(
     return (sections + completedSection).filter { it.tasks.isNotEmpty() }
 }
 
-/** Vencimiento primero, y dentro del mismo día el orden manual del usuario. */
-private val pendingOrder = compareBy<TaskWithList>(
-    { it.task.dueDayMillis ?: Long.MAX_VALUE },
-    { it.task.sortIndex },
-    { it.task.id },
-)

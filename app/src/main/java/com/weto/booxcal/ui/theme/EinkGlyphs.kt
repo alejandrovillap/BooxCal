@@ -54,6 +54,12 @@ enum class Glyph {
     GridMonth,
     /** Rejilla de la semana. */
     GridWeek,
+    /** Bandera en su asta: la misión. */
+    Flag,
+    /** Brújula: la semana por roles. */
+    Compass,
+    /** Cuatro cuadrantes: urgente e importante. */
+    Quadrants,
     /** Vista de un solo día. */
     GridDay,
     /** Flecha entrando en una bandeja: importar / añadir cuenta. */
@@ -338,6 +344,23 @@ private fun DrawScope.drawGlyph(glyph: Glyph, tint: Color) {
                     drawCircle(tint, radius = 1.3f * u, center = Offset(x * u, y * u))
                 }
             }
+        }
+
+        Glyph.Flag -> {
+            polyline(6f to 3f, 6f to 21f)
+            outline(6f to 4.5f, 19f to 4.5f, 15.5f to 9f, 19f to 13.5f, 6f to 13.5f)
+        }
+
+        Glyph.Compass -> {
+            drawCircle(tint, radius = 9f * u, center = Offset(12f * u, 12f * u), style = line)
+            filled(16f to 8f, 13.4f to 13.4f, 10.6f to 10.6f)
+            outline(8f to 16f, 13.4f to 13.4f, 10.6f to 10.6f)
+        }
+
+        Glyph.Quadrants -> {
+            frame(3.5f, 3.5f, 20.5f, 20.5f, corner = 2.5f, style = line)
+            polyline(12f to 3.5f, 12f to 20.5f)
+            polyline(3.5f to 12f, 20.5f to 12f)
         }
 
         Glyph.GridWeek -> {

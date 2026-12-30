@@ -1,5 +1,7 @@
 package com.weto.booxcal.ui.tasks
 
+import com.weto.booxcal.ui.planner.taskLabel
+import com.weto.booxcal.domain.planner.LinkCodec
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.weto.booxcal.data.local.dao.TaskWithList
+import com.weto.booxcal.domain.planner.planner
+import com.weto.booxcal.ui.planner.PlannerBadge
 import com.weto.booxcal.domain.usecase.TaskGrouping
 import com.weto.booxcal.ink.EinkRefresh
 import com.weto.booxcal.ui.theme.Eink
@@ -57,6 +61,8 @@ import com.weto.booxcal.util.rememberDateFormat
 fun TasksScreen(
     onOpenTask: (Long) -> Unit,
     onNewTask: () -> Unit,
+    onOpenMatrix: () -> Unit,
+    onOpenCompass: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: TasksViewModel = viewModel(),
@@ -109,6 +115,14 @@ fun TasksScreen(
                     accent = Accent.Reminder,
                 )
             }
+            EinkIconButton(
+                Glyph.Quadrants, onOpenMatrix,
+                contentDescription = stringResource(R.string.matrix_title), accent = Accent.Reminder,
+            )
+            EinkIconButton(
+                Glyph.Compass, onOpenCompass,
+                contentDescription = stringResource(R.string.compass_title), accent = Accent.Reminder,
+            )
             Spacer(Modifier.weight(1f))
             EinkHint(stringResource(R.string.tasks_pending_count, state.pendingCount))
         }
@@ -166,8 +180,9 @@ fun TasksScreen(
                     TaskRow(
                         row = row,
                         overdue = section.overdue,
-                        canMoveUp = !section.completed && index > 0,
-                        canMoveDown = !section.completed && index < section.tasks.lastIndex,
+                        canMoveUp = !section.completed && index > 0 && samePlace(row, section.tasks[index - 1]),
+                        canMoveDown = !section.completed && index < section.tasks.lastIndex &&
+                            samePlace(row, section.tasks[index + 1]),
                         onToggle = { checked -> viewModel.toggle(row.task.id, checked) },
                         onClick = { onOpenTask(row.task.id) },
                         onMoveUp = { viewModel.move(section.tasks, index, -1) },
@@ -184,6 +199,10 @@ fun TasksScreen(
         }
     }
 }
+
+/** Las flechas solo mueven entre iguales: el día y la prioridad mandan sobre el orden manual. */
+private fun samePlace(a: TaskWithList, b: TaskWithList): Boolean =
+    a.task.dueDayMillis == b.task.dueDayMillis && a.planner.tag.rank == b.planner.tag.rank
 
 @Composable
 private fun retentionCaption(retentionDays: Int): String =
@@ -227,10 +246,11 @@ private fun TaskRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         EinkRadioCheck(checked = completed, onCheckedChange = onToggle)
+        PlannerBadge(row)
 
         Column(Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 6.dp)) {
             Text(
-                text = task.title.ifBlank { stringResource(R.string.common_untitled) },
+                text = row.planner.text.ifBlank { stringResource(R.string.common_untitled) },
                 style = MaterialTheme.typography.bodyLarge,
                 color = if (completed) Eink.Slate else Eink.Black,
                 textDecoration = if (completed) TextDecoration.LineThrough else null,
@@ -238,10 +258,12 @@ private fun TaskRow(
                 overflow = TextOverflow.Ellipsis,
             )
             val dueFormatter = rememberDateFormat(R.string.pattern_day_month)
+            val (link, notes) = LinkCodec.parse(task.notes)
             val meta = buildList {
                 task.dueDayMillis?.let { add(formatDue(it, overdue, dueFormatter)) }
+                link.taskLabel()?.let { add(it) }
                 add(row.listName)
-                if (!task.notes.isNullOrBlank()) add(stringResource(R.string.tasks_meta_note))
+                if (notes.isNotBlank()) add(stringResource(R.string.tasks_meta_note))
             }.joinToString("  ·  ")
             if (meta.isNotBlank()) {
                 Text(

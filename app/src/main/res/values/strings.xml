@@ -513,4 +513,102 @@
     <string name="ink_create_confirm_highlight">The highlighted ballpoint text goes into the title and, without the highlight, into the attached handwritten note.</string>
     <string name="ink_create_confirm_text">The rest of the ballpoint text becomes the title.</string>
     <string name="common_continue">Continue</string>
+
+    <!-- Planificador: prioridades, marcas, matriz y brújula -->
+    <string name="planner_priority">Priority</string>
+    <string name="planner_no_priority">None</string>
+    <string name="planner_hint_a">A: vital. It has to be done, whatever else happens.</string>
+    <string name="planner_hint_b">B: important. It should be done, after the As.</string>
+    <string name="planner_hint_c">C: optional. If there is time left.</string>
+    <string name="planner_hint_none">The priority is saved at the start of the title and is also seen in Google.</string>
+    <string name="planner_mark_none">To do</string>
+    <string name="planner_mark_in_progress">In progress</string>
+    <string name="planner_mark_forwarded">Moved to another day</string>
+    <string name="planner_mark_delegated">Delegated</string>
+    <string name="planner_mark_cancelled">Cancelled</string>
+    <string name="planner_move_tomorrow">Tomorrow</string>
+    <string name="planner_move_other">Another day…</string>
+    <string name="planner_cancel_hint">It leaves the pending list and Google shows it as completed.</string>
+    <string name="matrix_title">Urgent and important</string>
+    <string name="matrix_menu_hint">Your tasks in the four quadrants</string>
+    <string name="matrix_hint">A and B are important; what is due today or overdue is urgent. Tap the priority to move a task.</string>
+    <string name="matrix_q1">I · Do now</string>
+    <string name="matrix_q1_hint">Urgent and important</string>
+    <string name="matrix_q2">II · Plan</string>
+    <string name="matrix_q2_hint">Important, not urgent</string>
+    <string name="matrix_q3">III · Delegate</string>
+    <string name="matrix_q3_hint">Urgent, not important</string>
+    <string name="matrix_q4">IV · Drop</string>
+    <string name="matrix_q4_hint">Neither urgent nor important</string>
+    <string name="matrix_unsorted">No priority</string>
+    <string name="matrix_unsorted_hint">Give them a priority to place them</string>
+    <string name="compass_title">Weekly compass</string>
+    <string name="compass_menu_hint">Your roles and the big rocks of the week</string>
+    <string name="compass_roles">Roles</string>
+    <string name="compass_my_roles">My roles</string>
+    <string name="compass_role">Role</string>
+    <string name="compass_no_role">No role</string>
+    <string name="compass_role_hint">With a role, it is a big rock of the week it is due.</string>
+    <string name="compass_roles_hint">Around seven at most. Removing a role does not delete its tasks.</string>
+    <string name="compass_role_placeholder">Another role</string>
+    <string name="compass_choose_roles">Choose my roles</string>
+    <string name="compass_empty">Start with your roles: the parts you play in life. Then choose for each one the most important thing of the week, its big rock.</string>
+    <string name="compass_waiting">Still to place</string>
+    <string name="compass_new_rock">New big rock</string>
+    <string name="compass_rock_for">Big rock: %1$s</string>
+    <string name="compass_rock_placeholder">The most important thing this week</string>
+    <string name="compass_previous_week">Previous week</string>
+    <string name="compass_next_week">Next week</string>
+    <string name="link_title">What for</string>
+    <string name="link_rock">Big rock</string>
+    <string name="link_serves">Does it serve a rock of that week?</string>
+    <string name="link_is_rock">◆ It is a big rock</string>
+    <string name="link_only_role">Just the role</string>
+    <string name="link_hint_none">Choose the role it serves to see it in your weekly compass.</string>
+    <string name="link_hint_step">The compass shows it under that rock.</string>
+    <string name="link_hint_event_role">The compass shows it in that role.</string>
+    <string name="strip_none">You have not chosen the big rocks of this week yet</string>
+    <string name="strip_waiting">Rocks to place in this week: %1$d</string>
+    <string name="strip_all_done">All the big rocks of the week are done</string>
+    <string name="compass_waiting_hint">Rocks with no day or from past weeks</string>
+    <string name="compass_schedule">Set aside time</string>
+    <string name="compass_add_step">+ Step</string>
+    <string name="compass_step_for">Step for: %1$s</string>
+    <string name="compass_step_placeholder">What I will do that day</string>
+    <string name="compass_other">Also in this role</string>
+    <string name="mission_title">Mission, vision and values</string>
+    <string name="mission_menu_hint">What guides your roles and your weeks</string>
+    <string name="mission_mission">Mission</string>
+    <string name="mission_vision">Vision</string>
+    <string name="mission_values">Values</string>
+    <string name="mission_mission_hint">What are you here for? Who you want to be and whom you want to serve.</string>
+    <string name="mission_vision_hint">What does your life look like if you fulfil it? Think several years ahead.</string>
+    <string name="mission_values_hint">The principles you do not negotiate, one per line.</string>
+    <string name="mission_roles_hint">What do you want to achieve in each role? You will see it in the compass and in every task.</string>
+    <string name="mission_no_roles">Choose your roles in the weekly compass and come back to write what you want to achieve in each one.</string>
+    <string name="mission_purpose_placeholder">What I want to achieve in this role</string>
+    <string name="mission_empty">It all starts here: your mission gives meaning to your roles, your roles to the rocks of the week, and the rocks to each day.</string>
+    <string name="mission_start">Write my mission</string>
+    <string name="mission_unwritten">Not written yet</string>
+    <string name="mission_local_hint">Saved only on this tablet. It is not uploaded to Google.</string>
+    <string name="standby_title">Sleep screen</string>
+    <string name="standby_enable">Use the BooxCal screen</string>
+    <string name="standby_show_day">Show today’s agenda and reminders</string>
+    <string name="standby_hint">It is visible while the tablet sleeps, so anyone can read it. It replaces the Boox clock.</string>
+    <string name="standby_apply">Apply now</string>
+    <string name="standby_rocks">Rocks of the week</string>
+    <string name="standby_free_day">Nothing planned for today</string>
+    <string name="standby_more">+%d more</string>
+    <string name="standby_sent_message">Image sent to the Boox. Turn the screen off to see it. If the clock is still there, choose “Image” in the screensaver settings of the Boox and use booxcal-reposo, in the Pictures/BooxCal folder.</string>
+    <string name="standby_off_message">BooxCal no longer updates the sleep screen. To get the clock back, choose it in the Boox settings.</string>
+    <string name="standby_failed_message">The sleep screen could not be created: %1$s</string>
+    <string-array name="compass_role_suggestions">
+        <item>Sharpen the saw</item>
+        <item>Professional</item>
+        <item>Partner</item>
+        <item>Family</item>
+        <item>Friends</item>
+        <item>Learning</item>
+        <item>Community</item>
+    </string-array>
 </resources>

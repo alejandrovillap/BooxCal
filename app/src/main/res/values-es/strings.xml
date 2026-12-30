@@ -513,4 +513,102 @@
     <string name="ink_create_confirm_highlight">Lo escrito a bolígrafo y subrayado irá al título y, sin el subrayado, a la nota manuscrita adjunta.</string>
     <string name="ink_create_confirm_text">El resto del texto a bolígrafo será el título.</string>
     <string name="common_continue">Continuar</string>
+
+    <!-- Planificador: prioridades, marcas, matriz y brújula -->
+    <string name="planner_priority">Prioridad</string>
+    <string name="planner_no_priority">Sin prioridad</string>
+    <string name="planner_hint_a">A: vital. Tiene que hacerse pase lo que pase.</string>
+    <string name="planner_hint_b">B: importante. Conviene hacerla, después de las A.</string>
+    <string name="planner_hint_c">C: opcional. Si queda tiempo.</string>
+    <string name="planner_hint_none">La prioridad se guarda al principio del título y también se ve en Google.</string>
+    <string name="planner_mark_none">Pendiente</string>
+    <string name="planner_mark_in_progress">En proceso</string>
+    <string name="planner_mark_forwarded">Pasada a otro día</string>
+    <string name="planner_mark_delegated">Delegada</string>
+    <string name="planner_mark_cancelled">Cancelada</string>
+    <string name="planner_move_tomorrow">Mañana</string>
+    <string name="planner_move_other">Otro día…</string>
+    <string name="planner_cancel_hint">Sale de lo pendiente y en Google figura como completada.</string>
+    <string name="matrix_title">Urgente e importante</string>
+    <string name="matrix_menu_hint">Tus tareas en los cuatro cuadrantes</string>
+    <string name="matrix_hint">A y B son importantes; lo que vence hoy o ya venció es urgente. Toca la prioridad para mover una tarea.</string>
+    <string name="matrix_q1">I · Hacer ya</string>
+    <string name="matrix_q1_hint">Urgente e importante</string>
+    <string name="matrix_q2">II · Planear</string>
+    <string name="matrix_q2_hint">Importante, no urgente</string>
+    <string name="matrix_q3">III · Delegar</string>
+    <string name="matrix_q3_hint">Urgente, no importante</string>
+    <string name="matrix_q4">IV · Descartar</string>
+    <string name="matrix_q4_hint">Ni urgente ni importante</string>
+    <string name="matrix_unsorted">Sin prioridad</string>
+    <string name="matrix_unsorted_hint">Dales prioridad para colocarlas</string>
+    <string name="compass_title">Brújula semanal</string>
+    <string name="compass_menu_hint">Tus roles y las piedras grandes de la semana</string>
+    <string name="compass_roles">Roles</string>
+    <string name="compass_my_roles">Mis roles</string>
+    <string name="compass_role">Rol</string>
+    <string name="compass_no_role">Sin rol</string>
+    <string name="compass_role_hint">Con rol, es una piedra grande de la semana en que vence.</string>
+    <string name="compass_roles_hint">Como mucho unos siete. Quitar un rol no borra sus tareas.</string>
+    <string name="compass_role_placeholder">Otro rol</string>
+    <string name="compass_choose_roles">Elegir mis roles</string>
+    <string name="compass_empty">Empieza por tus roles: los papeles que cumples en tu vida. Después elige para cada uno lo más importante de la semana, su piedra grande.</string>
+    <string name="compass_waiting">Por colocar</string>
+    <string name="compass_new_rock">Nueva piedra grande</string>
+    <string name="compass_rock_for">Piedra grande: %1$s</string>
+    <string name="compass_rock_placeholder">Lo más importante de esta semana</string>
+    <string name="compass_previous_week">Semana anterior</string>
+    <string name="compass_next_week">Semana siguiente</string>
+    <string name="link_title">Para qué</string>
+    <string name="link_rock">Piedra grande</string>
+    <string name="link_serves">¿Sirve a una piedra de esa semana?</string>
+    <string name="link_is_rock">◆ Es una piedra grande</string>
+    <string name="link_only_role">Solo al rol</string>
+    <string name="link_hint_none">Elige el rol al que sirve para que salga en tu brújula semanal.</string>
+    <string name="link_hint_step">Sale en la brújula debajo de esa piedra.</string>
+    <string name="link_hint_event_role">Sale en la brújula, en ese rol.</string>
+    <string name="strip_none">Todavía no eliges las piedras grandes de esta semana</string>
+    <string name="strip_waiting">Piedras por colocar en esta semana: %1$d</string>
+    <string name="strip_all_done">Hechas todas las piedras grandes de la semana</string>
+    <string name="compass_waiting_hint">Piedras sin día o de semanas pasadas</string>
+    <string name="compass_schedule">Apartar hora</string>
+    <string name="compass_add_step">+ Paso</string>
+    <string name="compass_step_for">Paso para: %1$s</string>
+    <string name="compass_step_placeholder">Qué haré ese día</string>
+    <string name="compass_other">También en este rol</string>
+    <string name="mission_title">Misión, visión y valores</string>
+    <string name="mission_menu_hint">Lo que guía tus roles y tus semanas</string>
+    <string name="mission_mission">Misión</string>
+    <string name="mission_vision">Visión</string>
+    <string name="mission_values">Valores</string>
+    <string name="mission_mission_hint">¿Para qué estás aquí? Quién quieres ser y a quién quieres servir.</string>
+    <string name="mission_vision_hint">¿Cómo se ve tu vida si la cumples? Piensa en varios años.</string>
+    <string name="mission_values_hint">Los principios que no negocias, uno por línea.</string>
+    <string name="mission_roles_hint">¿Qué quieres lograr en cada rol? Lo verás en la brújula y en cada tarea.</string>
+    <string name="mission_no_roles">Elige tus roles en la brújula semanal y vuelve para escribir qué quieres lograr en cada uno.</string>
+    <string name="mission_purpose_placeholder">Qué quiero lograr en este rol</string>
+    <string name="mission_empty">Aquí empieza todo: tu misión da sentido a tus roles, tus roles a las piedras de la semana y las piedras a cada día.</string>
+    <string name="mission_start">Escribir mi misión</string>
+    <string name="mission_unwritten">Sin escribir todavía</string>
+    <string name="mission_local_hint">Se guarda solo en esta tablet. No se sube a Google.</string>
+    <string name="standby_title">Pantalla de reposo</string>
+    <string name="standby_enable">Usar la pantalla de BooxCal</string>
+    <string name="standby_show_day">Mostrar mi agenda y tareas de hoy</string>
+    <string name="standby_hint">Se ve con la tablet dormida, así que cualquiera puede leerla. Reemplaza al reloj del Boox.</string>
+    <string name="standby_apply">Aplicar ahora</string>
+    <string name="standby_rocks">Piedras de la semana</string>
+    <string name="standby_free_day">Nada previsto para hoy</string>
+    <string name="standby_more">+%d más</string>
+    <string name="standby_sent_message">Imagen enviada al Boox. Apaga la pantalla para verla. Si sigue saliendo el reloj, elige «Imagen» en los ajustes de pantalla de reposo del Boox y usa booxcal-reposo, en la carpeta Pictures/BooxCal.</string>
+    <string name="standby_off_message">BooxCal ya no actualiza la pantalla de reposo. Para volver al reloj, elígelo en los ajustes del Boox.</string>
+    <string name="standby_failed_message">No se pudo crear la pantalla de reposo: %1$s</string>
+    <string-array name="compass_role_suggestions">
+        <item>Afilar la sierra</item>
+        <item>Profesional</item>
+        <item>Pareja</item>
+        <item>Familia</item>
+        <item>Amistades</item>
+        <item>Aprendizaje</item>
+        <item>Comunidad</item>
+    </string-array>
 </resources>

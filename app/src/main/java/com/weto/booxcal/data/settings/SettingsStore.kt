@@ -17,6 +17,17 @@ import java.util.Locale
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "booxcal_settings")
 
+data class PlannerMission(
+    val mission: String = "",
+    val vision: String = "",
+    val values: String = "",
+    val purposes: Map<String, String> = emptyMap(),
+) {
+    val valueList: List<String> get() = values.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    val isEmpty: Boolean
+        get() = mission.isBlank() && vision.isBlank() && valueList.isEmpty() && purposes.values.all { it.isBlank() }
+}
+
 data class AppSettings(
     /** Días que sobrevive una tarea completada. [NEVER_PURGE] = no purgar nunca. */
     val retentionDays: Int = 30,
@@ -67,6 +78,13 @@ data class AppSettings(
     val driveImportVersion: Int = 0,
     /** El aviso del gestor de energía de Onyx ya se mostró (§11). */
     val powerWarningAcknowledged: Boolean = false,
+    /** Roles de la brújula semanal, en el orden en que se enseñan. */
+    val plannerRoles: List<String> = emptyList(),
+    /** Misión, visión, valores (uno por línea) y qué lograr en cada rol. */
+    val mission: PlannerMission = PlannerMission(),
+    /** Poner en el Boox la pantalla de reposo de BooxCal, y si enseña el día. */
+    val standbyEnabled: Boolean = false,
+    val standbyShowDay: Boolean = true,
     val lastSyncAt: Long = 0,
     val lastSyncError: String? = null,
     /** Resumen de la última sincronización, conflictos incluidos (§10). */
@@ -112,6 +130,13 @@ class SettingsStore(private val context: Context) {
         val driveNotesError = stringPreferencesKey("drive_notes_error")
         val driveImportVersion = intPreferencesKey("drive_import_version")
         val powerWarningAcknowledged = booleanPreferencesKey("power_warning_ack")
+        val plannerRoles = stringPreferencesKey("planner_roles")
+        val mission = stringPreferencesKey("planner_mission")
+        val vision = stringPreferencesKey("planner_vision")
+        val values = stringPreferencesKey("planner_values")
+        val rolePurposes = stringPreferencesKey("planner_role_purposes")
+        val standbyEnabled = booleanPreferencesKey("standby_enabled")
+        val standbyShowDay = booleanPreferencesKey("standby_show_day")
         val lastSyncAt = longPreferencesKey("last_sync_at")
         val lastSyncError = stringPreferencesKey("last_sync_error")
         val lastSyncSummary = stringPreferencesKey("last_sync_summary")
@@ -148,6 +173,16 @@ class SettingsStore(private val context: Context) {
             driveImportVersion = p[Keys.driveImportVersion] ?: defaults.driveImportVersion,
             powerWarningAcknowledged = p[Keys.powerWarningAcknowledged]
                 ?: defaults.powerWarningAcknowledged,
+            plannerRoles = p[Keys.plannerRoles]?.lines()?.filter { it.isNotBlank() }.orEmpty(),
+            mission = PlannerMission(
+                mission = p[Keys.mission].orEmpty(),
+                vision = p[Keys.vision].orEmpty(),
+                values = p[Keys.values].orEmpty(),
+                purposes = p[Keys.rolePurposes].orEmpty().lines().filter { '\t' in it }
+                    .associate { it.substringBefore('\t') to it.substringAfter('\t') },
+            ),
+            standbyEnabled = p[Keys.standbyEnabled] ?: defaults.standbyEnabled,
+            standbyShowDay = p[Keys.standbyShowDay] ?: defaults.standbyShowDay,
             lastSyncAt = p[Keys.lastSyncAt] ?: defaults.lastSyncAt,
             lastSyncError = p[Keys.lastSyncError],
             lastSyncSummary = p[Keys.lastSyncSummary],
@@ -213,6 +248,23 @@ class SettingsStore(private val context: Context) {
     suspend fun recordDriveNotesFailure(message: String) = edit { it[Keys.driveNotesError] = message }
 
     suspend fun setDriveImportVersion(version: Int) = edit { it[Keys.driveImportVersion] = version }
+    suspend fun setPlannerRoles(roles: List<String>) =
+        edit { it[Keys.plannerRoles] = roles.joinToString("\n") { role -> role.replace('\n', ' ') } }
+
+    suspend fun setMission(value: PlannerMission) = edit {
+        it[Keys.mission] = value.mission.trim()
+        it[Keys.vision] = value.vision.trim()
+        it[Keys.values] = value.values.trim()
+        // Una línea por rol: «rol», tabulador, propósito.
+        it[Keys.rolePurposes] = value.purposes
+            .mapValues { (_, text) -> text.replace(Regex("""\s+"""), " ").trim() }
+            .filterValues { text -> text.isNotEmpty() }
+            .entries.joinToString("\n") { (role, text) -> "${role.replace(Regex("""\s+"""), " ")}\t$text" }
+    }
+
+    suspend fun setStandbyEnabled(on: Boolean) = edit { it[Keys.standbyEnabled] = on }
+    suspend fun setStandbyShowDay(show: Boolean) = edit { it[Keys.standbyShowDay] = show }
+
     suspend fun acknowledgePowerWarning() = edit { it[Keys.powerWarningAcknowledged] = true }
 
     suspend fun recordSyncSuccess(at: Long, summary: String) = edit {

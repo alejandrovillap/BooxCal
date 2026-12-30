@@ -1,5 +1,6 @@
 package com.weto.booxcal
 
+import com.weto.booxcal.standby.StandbyScreen
 import android.app.Application
 import android.content.Context
 import android.os.Build
@@ -37,6 +38,7 @@ class BooxCalApp : Application(), Configuration.Provider {
         // Fuentes y recursos de PDFBox: sin esto, el primer PDF falla.
         PDFBoxResourceLoader.init(this)
         Graph.init(this)
+        StandbyScreen.start(this)
 
         Graph.applicationScope.launch {
             val settings = Graph.settings.settings.first()

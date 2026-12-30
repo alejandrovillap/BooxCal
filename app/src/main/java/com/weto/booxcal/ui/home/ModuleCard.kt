@@ -1,5 +1,8 @@
 package com.weto.booxcal.ui.home
 
+import com.weto.booxcal.ui.planner.eventLabel
+import com.weto.booxcal.ui.planner.taskLabel
+import com.weto.booxcal.domain.planner.link
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +39,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.weto.booxcal.data.local.dao.EventWithCalendar
 import com.weto.booxcal.data.local.dao.TaskWithList
+import com.weto.booxcal.domain.planner.planner
+import com.weto.booxcal.ui.planner.PlannerBadge
 import com.weto.booxcal.data.local.entity.InkNoteEntity
 import com.weto.booxcal.ink.InkNotebook
 import com.weto.booxcal.ink.StrokeCodec
@@ -303,10 +308,11 @@ private fun ReminderRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         EinkRadioCheck(checked = completed, onCheckedChange = onToggle)
+        PlannerBadge(row)
         Spacer(Modifier.width(4.dp))
         Column(Modifier.weight(1f).padding(vertical = if (compact) 4.dp else 8.dp)) {
             Text(
-                text = task.title.ifBlank { stringResource(R.string.common_untitled) },
+                text = row.planner.text.ifBlank { stringResource(R.string.common_untitled) },
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = if (completed) Eink.Slate else Eink.Black,
@@ -339,6 +345,15 @@ private fun ReminderRow(
                     },
                     textDecoration = if (completed) TextDecoration.LineThrough else null,
                 )
+                row.link.taskLabel()?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Eink.Graphite,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         Box(
@@ -618,14 +633,25 @@ private fun EventRow(row: EventWithCalendar, zone: ZoneId, onClick: () -> Unit) 
             color = Eink.Graphite,
             modifier = Modifier.width(48.dp),
         )
-        Text(
-            text = row.event.title.ifBlank { stringResource(R.string.common_untitled) },
-            style = MaterialTheme.typography.bodyLarge,
-            color = Eink.Black,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        val purpose = row.link.eventLabel()
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = row.event.title.ifBlank { stringResource(R.string.common_untitled) },
+                style = MaterialTheme.typography.bodyLarge,
+                color = Eink.Black,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (purpose != null) {
+                Text(
+                    text = purpose,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Eink.Graphite,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 

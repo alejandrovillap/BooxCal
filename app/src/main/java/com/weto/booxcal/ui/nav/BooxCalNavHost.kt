@@ -1,5 +1,9 @@
 package com.weto.booxcal.ui.nav
 
+import com.weto.booxcal.domain.planner.planner
+import com.weto.booxcal.domain.planner.link
+import com.weto.booxcal.domain.planner.PlannerLink
+import com.weto.booxcal.ui.planner.MissionScreen
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.EnterTransition
@@ -40,6 +44,8 @@ import com.weto.booxcal.ui.editor.TaskEditorScreen
 import com.weto.booxcal.ui.home.HomeScreen
 import com.weto.booxcal.ui.ink.DayNoteScreen
 import com.weto.booxcal.ui.notes.NotesManagerScreen
+import com.weto.booxcal.ui.planner.CompassScreen
+import com.weto.booxcal.ui.planner.MatrixScreen
 import com.weto.booxcal.ui.search.SearchScreen
 import com.weto.booxcal.ui.settings.SettingsScreen
 import com.weto.booxcal.ui.tasks.TasksScreen
@@ -64,11 +70,14 @@ private data class CreateRequest(
 object Routes {
     const val HOME = "home"
     const val TASKS = "tasks"
+    const val MATRIX = "matrix"
+    const val COMPASS = "compass"
+    const val MISSION = "mission"
     const val SETTINGS = "settings"
     const val SEARCH = "search"
     const val CREATE = "create?day={day}&kind={kind}&title={title}"
     const val CALENDAR = "calendar?mode={mode}&day={day}"
-    const val EVENT = "event?eventId={eventId}&day={day}"
+    const val EVENT = "event?eventId={eventId}&day={day}&title={title}&role={role}&rock={rock}&rockId={rockId}"
     const val TASK = "task?taskId={taskId}&day={day}"
     const val NOTES = "notes?noteId={noteId}&page={page}"
     const val DAY_NOTE = "dayNote/{dayMillis}?noteId={noteId}&folderId={folderId}&anchor={anchor}&page={page}&blank={blank}&tpl={tpl}&tplPage={tplPage}"
@@ -84,6 +93,11 @@ object Routes {
 
     fun event(eventId: Long? = null, date: LocalDate? = null): String =
         "event?eventId=${eventId ?: NONE}&day=${date?.toEpochDay() ?: NONE}"
+
+    /** Un evento nuevo para una piedra; con [rockId], al guardarlo la tarea pasa a ese día. */
+    fun eventForRock(date: LocalDate, rock: String, role: String, rockId: Long?): String =
+        "event?eventId=$NONE&day=${date.toEpochDay()}&title=${Uri.encode(rock)}&role=${Uri.encode(role)}" +
+            "&rock=${Uri.encode(rock)}&rockId=${rockId ?: NONE}"
 
     fun task(taskId: Long? = null, dueDate: LocalDate? = null): String =
         "task?taskId=${taskId ?: NONE}&day=${dueDate?.toEpochDay() ?: NONE}"
@@ -156,6 +170,9 @@ fun BooxCalNavHost(modifier: Modifier = Modifier) {
                     onNewEvent = { date -> navController.navigate(Routes.event(date = date)) },
                     onOpenTask = { id -> navController.navigate(Routes.task(taskId = id)) },
                     onOpenTasks = { navController.navigate(Routes.TASKS) },
+                    onOpenMatrix = { navController.navigate(Routes.MATRIX) },
+                    onOpenCompass = { navController.navigate(Routes.COMPASS) },
+                    onOpenMission = { navController.navigate(Routes.MISSION) },
                     onOpenDayNote = { date -> navController.navigate(Routes.dayNote(date)) },
                     onOpenNote = { date, id -> navController.navigate(Routes.dayNote(date, id)) },
                     onOpenCalendar = { mode, date ->
@@ -215,6 +232,39 @@ fun BooxCalNavHost(modifier: Modifier = Modifier) {
                 TasksScreen(
                     onOpenTask = { id -> navController.navigate(Routes.task(taskId = id)) },
                     onNewTask = { navController.navigate(Routes.task()) },
+                    onOpenMatrix = { navController.navigate(Routes.MATRIX) },
+                    onOpenCompass = { navController.navigate(Routes.COMPASS) },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+
+            composable(Routes.MATRIX) {
+                MatrixScreen(
+                    onOpenTask = { id -> navController.navigate(Routes.task(taskId = id)) },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+
+            composable(Routes.COMPASS) {
+                CompassScreen(
+                    onOpenTask = { id -> navController.navigate(Routes.task(taskId = id)) },
+                    onOpenEvent = { id -> navController.navigate(Routes.event(eventId = id)) },
+                    onSchedule = { date, row, move ->
+                        navController.navigate(
+                            Routes.eventForRock(date, row.planner.text, row.link.role.orEmpty(), row.task.id.takeIf { move })
+                        )
+                    },
+                    onOpenMission = { navController.navigate(Routes.MISSION) { launchSingleTop = true } },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+
+            composable(Routes.MISSION) {
+                MissionScreen(
+                    onOpenCompass = {
+                        // Si se vino de la brújula se vuelve a ella, no se apila otra.
+                        if (!navController.popBackStack(Routes.COMPASS, inclusive = false)) navController.navigate(Routes.COMPASS)
+                    },
                     onBack = { navController.popBackStack() },
                 )
             }
@@ -262,6 +312,10 @@ fun BooxCalNavHost(modifier: Modifier = Modifier) {
                 arguments = listOf(
                     navArgument("eventId") { type = NavType.LongType; defaultValue = -1L },
                     navArgument("day") { type = NavType.LongType; defaultValue = -1L },
+                    navArgument("title") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("role") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("rock") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("rockId") { type = NavType.LongType; defaultValue = -1L },
                 ),
             ) { entry ->
                 val eventId = Routes.optionalId(entry.arguments?.getLong("eventId") ?: -1L)
@@ -271,6 +325,12 @@ fun BooxCalNavHost(modifier: Modifier = Modifier) {
                     initialDate = date ?: LocalDate.now(),
                     weekStart = weekStart,
                     onClose = { navController.popBackStack() },
+                    initialTitle = entry.arguments?.getString("title").orEmpty(),
+                    initialLink = PlannerLink(
+                        role = entry.arguments?.getString("role")?.takeIf { it.isNotBlank() },
+                        rock = entry.arguments?.getString("rock")?.takeIf { it.isNotBlank() },
+                    ),
+                    rockTaskId = Routes.optionalId(entry.arguments?.getLong("rockId") ?: -1L),
                 )
             }
 

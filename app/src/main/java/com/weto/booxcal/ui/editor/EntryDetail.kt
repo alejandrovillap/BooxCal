@@ -1,5 +1,7 @@
 package com.weto.booxcal.ui.editor
 
+import com.weto.booxcal.domain.planner.PlannerLink
+import com.weto.booxcal.domain.planner.PlannerContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +33,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import com.weto.booxcal.domain.planner.PlannerMark
+import com.weto.booxcal.ui.planner.markName
 import com.weto.booxcal.ink.InkDocument
 import com.weto.booxcal.ui.ink.InkPreview
 import com.weto.booxcal.ui.theme.Accent
@@ -216,6 +220,8 @@ fun EventDetail(
             }
         }
 
+        LinkCard(form.link, form.planner)
+
         val hasDetails = form.calendarName != null || form.reminderMinutes != null ||
             form.location.isNotBlank() || form.isRecurringInstance
         if (hasDetails) {
@@ -267,6 +273,8 @@ fun TaskDetail(
     val overdue = !form.completed && form.dueDate?.isBefore(today) == true
     val chips = buildList {
         add(DetailChip(stringResource(if (form.completed) R.string.common_completed else R.string.common_pending), filled = form.completed))
+        if (form.tag.letter != null) add(DetailChip(form.tag.label, filled = form.tag.label == "A1"))
+        if (form.tag.mark != PlannerMark.NONE) add(DetailChip("${form.tag.mark.symbol} ${markName(form.tag.mark)}"))
         if (overdue) add(DetailChip(stringResource(R.string.detail_overdue), dot = Accent.Today))
         list?.let { add(DetailChip(it.name, dot = EinkPalette.forArgb(it.colorArgb))) }
     }
@@ -310,6 +318,8 @@ fun TaskDetail(
                 }
             }
         }
+
+        LinkCard(form.link, form.planner)
 
         DetailCard(stringResource(R.string.task_status)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -553,6 +563,18 @@ private fun InfoRow(
                     color = Eink.Graphite,
                 )
             }
+        }
+    }
+}
+
+/** Para qué es: el rol, lo que se quiere lograr en él y la piedra a la que sirve. */
+@Composable
+private fun LinkCard(link: PlannerLink, planner: PlannerContext) {
+    val role = link.role ?: return
+    DetailCard(stringResource(R.string.link_title)) {
+        InfoRow(Glyph.Compass, Accent.Reminder, stringResource(R.string.compass_role), role, secondary = planner.purposeOf(role))
+        link.rock?.let {
+            InfoRow(Glyph.ListCheck, Accent.List, stringResource(R.string.link_rock), it)
         }
     }
 }

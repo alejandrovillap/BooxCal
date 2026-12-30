@@ -1,5 +1,6 @@
 package com.weto.booxcal.ui.create
 
+import com.weto.booxcal.ui.planner.LinkChoices
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +58,7 @@ import com.weto.booxcal.ui.theme.EinkTabs
 import com.weto.booxcal.ui.theme.EinkTextField
 import com.weto.booxcal.ui.theme.EinkWhenPickerDialog
 import com.weto.booxcal.ui.theme.EventWhen
+import com.weto.booxcal.ui.planner.PlannerChoices
 import com.weto.booxcal.ui.theme.label
 import com.weto.booxcal.ui.theme.ControlCorner
 import com.weto.booxcal.ui.theme.Glyph
@@ -275,6 +277,23 @@ private fun EventTab(
 
             Spacer(Modifier.height(8.dp))
 
+            if (form.planner.roles.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.link_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Eink.Black,
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
+                LinkChoices(
+                    link = form.link,
+                    context = form.planner,
+                    day = form.startDate,
+                    isTask = false,
+                    onChange = { link -> viewModel.update { it.copy(link = link) } },
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+
             EinkTextField(
                 value = form.location,
                 onValueChange = { value -> viewModel.update { it.copy(location = value) } },
@@ -436,6 +455,31 @@ private fun ReminderTab(
             )
 
             Spacer(Modifier.height(8.dp))
+            PlannerChoices(
+                tag = form.tag,
+                nextNumber = form::nextNumber,
+                onChange = { tag -> viewModel.update { it.withTag(tag) } },
+                marks = emptyList(),
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            if (form.planner.roles.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.link_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Eink.Black,
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
+                LinkChoices(
+                    link = form.link,
+                    context = form.planner,
+                    day = form.dueDate,
+                    isTask = true,
+                    onChange = { link -> viewModel.update { it.copy(link = link) } },
+                )
+                Spacer(Modifier.height(8.dp))
+            }
 
             EinkTextField(
                 value = form.notes,

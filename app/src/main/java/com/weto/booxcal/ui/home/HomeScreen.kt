@@ -1,5 +1,6 @@
 package com.weto.booxcal.ui.home
 
+import com.weto.booxcal.ui.planner.WeekStrip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,6 +81,9 @@ fun HomeScreen(
     onCreate: (date: LocalDate, kind: String, title: String, ink: InkDocument?, onSaved: (() -> Unit)?) -> Unit,
     onOpenTask: (Long) -> Unit,
     onOpenTasks: () -> Unit,
+    onOpenMatrix: () -> Unit,
+    onOpenCompass: () -> Unit,
+    onOpenMission: () -> Unit,
     onOpenDayNote: (LocalDate) -> Unit,
     onOpenNote: (LocalDate, Long) -> Unit,
     onOpenCalendar: (CalendarViewMode, LocalDate) -> Unit,
@@ -123,6 +127,19 @@ fun HomeScreen(
                 onSync = viewModel::syncNow,
                 onMenu = { menuOpen = true },
             )
+
+            // La semana siempre a la vista: las piedras no se olvidan entre
+            // las tareas del día. Quien no usa la brújula no ve la franja.
+            if (state.mission.isNotBlank() || state.week.roles.isNotEmpty() || state.week.waiting.isNotEmpty()) {
+                WeekStrip(
+                    mission = state.mission,
+                    week = state.week,
+                    onOpenCompass = onOpenCompass,
+                    onOpenMission = onOpenMission,
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+            }
 
             // Arriba (mes y eventos del día) algo menos de la mitad; abajo (nota
             // rápida, recordatorios, agenda) el resto: es donde se escribe.
@@ -263,6 +280,9 @@ fun HomeScreen(
                     MenuAction.WEEK -> onOpenCalendar(CalendarViewMode.WEEK, state.selected)
                     MenuAction.DAY -> onOpenCalendar(CalendarViewMode.DAY, state.selected)
                     MenuAction.REMINDERS -> onOpenTasks()
+                    MenuAction.MISSION -> onOpenMission()
+                    MenuAction.COMPASS -> onOpenCompass()
+                    MenuAction.MATRIX -> onOpenMatrix()
                     MenuAction.NOTEBOOK -> onOpenNotes()
                     MenuAction.SEARCH -> onOpenSearch()
                     MenuAction.SETTINGS -> onOpenSettings()
@@ -273,7 +293,7 @@ fun HomeScreen(
 
 }
 
-private enum class MenuAction { MONTH, WEEK, DAY, REMINDERS, NOTEBOOK, SEARCH, SETTINGS }
+private enum class MenuAction { MONTH, WEEK, DAY, REMINDERS, MISSION, COMPASS, MATRIX, NOTEBOOK, SEARCH, SETTINGS }
 
 /**
  * Menú de las tres rayas.
@@ -316,6 +336,27 @@ private fun HomeMenuDialog(onDismiss: () -> Unit, onPick: (MenuAction) -> Unit) 
                 label = stringResource(R.string.common_reminders),
                 subtitle = stringResource(R.string.home_menu_reminders_hint),
                 onClick = { onPick(MenuAction.REMINDERS) },
+            )
+            EinkMenuRow(
+                glyph = Glyph.Flag,
+                accent = Accent.Reminder,
+                label = stringResource(R.string.mission_title),
+                subtitle = stringResource(R.string.mission_menu_hint),
+                onClick = { onPick(MenuAction.MISSION) },
+            )
+            EinkMenuRow(
+                glyph = Glyph.Compass,
+                accent = Accent.Reminder,
+                label = stringResource(R.string.compass_title),
+                subtitle = stringResource(R.string.compass_menu_hint),
+                onClick = { onPick(MenuAction.COMPASS) },
+            )
+            EinkMenuRow(
+                glyph = Glyph.Quadrants,
+                accent = Accent.Reminder,
+                label = stringResource(R.string.matrix_title),
+                subtitle = stringResource(R.string.matrix_menu_hint),
+                onClick = { onPick(MenuAction.MATRIX) },
             )
             EinkMenuRow(
                 glyph = Glyph.Folder,

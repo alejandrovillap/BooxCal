@@ -1,5 +1,8 @@
 package com.weto.booxcal.ui.home
 
+import com.weto.booxcal.util.startOfWeek
+import com.weto.booxcal.domain.planner.buildCompass
+import com.weto.booxcal.domain.planner.WeekCompass
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -11,6 +14,8 @@ import com.weto.booxcal.data.repository.InkNoteRepository
 import com.weto.booxcal.data.repository.TaskRepository
 import com.weto.booxcal.data.settings.SettingsStore
 import com.weto.booxcal.data.sync.SyncScheduler
+import com.weto.booxcal.domain.planner.PlannerCodec
+import com.weto.booxcal.domain.planner.pendingOrder
 import com.weto.booxcal.di.Graph
 import com.weto.booxcal.domain.model.DayBucket
 import com.weto.booxcal.domain.usecase.buildDayBuckets
@@ -93,6 +98,9 @@ data class HomeUiState(
     val sheet: Int = 0,
     val notes: List<InkNoteEntity> = emptyList(),
     val ocrLanguageTag: String = "es",
+    val mission: String = "",
+    /** Las piedras grandes de la semana en curso, se mire el día que se mire. */
+    val week: WeekCompass = WeekCompass(),
     val syncing: Boolean = false,
     val lastSyncError: String? = null,
     val lastSyncAt: Long = 0,
@@ -204,6 +212,8 @@ class HomeViewModel(
                         sheet = navState.sheet,
                         notes = notes,
                         ocrLanguageTag = settings.ocrLanguageTag,
+                        mission = settings.mission.mission,
+                        week = buildCompass(tasks, settings.plannerRoles, today.startOfWeek(settings.weekStart), today),
                         syncing = syncing,
                         lastSyncError = settings.lastSyncError,
                         lastSyncAt = settings.lastSyncAt,
@@ -424,13 +434,7 @@ class HomeViewModel(
     /** Pendientes, primero los que tienen fecha más cercana; los sin fecha, al final. */
     private fun pending(tasks: List<TaskWithList>): List<TaskWithList> = tasks
         .filter { it.task.completedAt == null }
-        .sortedWith(
-            compareBy(
-                { it.task.dueDayMillis ?: Long.MAX_VALUE },
-                { it.task.sortIndex },
-                { it.task.id },
-            )
-        )
+        .sortedWith(pendingOrder)
 
     private fun completed(tasks: List<TaskWithList>): List<TaskWithList> = tasks
         .filter { it.task.completedAt != null }
@@ -455,6 +459,7 @@ class HomeViewModel(
         .sortedWith(
             compareBy(
                 { it.task.completedAt != null },
+                { PlannerCodec.rank(it.task.title) },
                 { it.task.sortIndex },
                 { it.task.id },
             )

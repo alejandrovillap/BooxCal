@@ -1,5 +1,9 @@
 package com.weto.booxcal.ui.settings
 
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.Image
+import com.weto.booxcal.standby.StandbyScreen
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -194,6 +198,13 @@ fun SettingsScreen(
                             )
                         }
                     }
+
+                    StandbyCard(
+                        settings = state.settings,
+                        onEnable = viewModel::setStandbyEnabled,
+                        onShowDay = viewModel::setStandbyShowDay,
+                        onApply = viewModel::applyStandby,
+                    )
 
                     DefaultsCard(
                         state = state,
@@ -452,6 +463,40 @@ private fun DefaultsCard(
         }
     }
 }
+
+/** The Boox sleep screen: mission, rocks of the week and today, with a small preview. */
+@Composable
+private fun StandbyCard(
+    settings: AppSettings,
+    onEnable: (Boolean) -> Unit,
+    onShowDay: (Boolean) -> Unit,
+    onApply: () -> Unit,
+) {
+    val context = LocalContext.current
+    val content by remember { StandbyScreen.content() }.collectAsStateWithLifecycle(null)
+    val preview = remember(content) {
+        content?.let {
+            val (width, height) = StandbyScreen.screenSize(context)
+            StandbyScreen.render(it, PREVIEW_WIDTH_PX, PREVIEW_WIDTH_PX * height / width).asImageBitmap()
+        }
+    }
+    SettingsCard(stringResource(R.string.standby_title)) {
+        ToggleRow(stringResource(R.string.standby_enable), settings.standbyEnabled, onEnable)
+        EinkDivider()
+        ToggleRow(stringResource(R.string.standby_show_day), settings.standbyShowDay, onShowDay)
+        EinkHint(stringResource(R.string.standby_hint))
+        preview?.let {
+            Image(
+                bitmap = it,
+                contentDescription = stringResource(R.string.standby_title),
+                modifier = Modifier.width(200.dp).border(HairlineWidth, Eink.Border),
+            )
+        }
+        if (settings.standbyEnabled) EinkButton(stringResource(R.string.standby_apply), onApply)
+    }
+}
+
+private const val PREVIEW_WIDTH_PX = 600
 
 /** The language of the app: the device's, Spanish or English. */
 @Composable

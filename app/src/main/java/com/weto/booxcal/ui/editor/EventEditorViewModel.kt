@@ -1,5 +1,10 @@
 package com.weto.booxcal.ui.editor
 
+import com.weto.booxcal.data.repository.TaskRepository
+import com.weto.booxcal.ui.planner.plannerContext
+import com.weto.booxcal.domain.planner.PlannerLink
+import com.weto.booxcal.domain.planner.PlannerContext
+import com.weto.booxcal.domain.planner.LinkCodec
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.weto.booxcal.data.local.AppDatabase
@@ -44,6 +49,9 @@ data class EventForm(
     val id: Long? = null,
     val title: String = "",
     val description: String = "",
+    /** Rol y piedra de la brújula semanal; [description] va sin sus líneas. */
+    val link: PlannerLink = PlannerLink.EMPTY,
+    val planner: PlannerContext = PlannerContext(),
     val location: String = "",
     val allDay: Boolean = false,
     val startDate: LocalDate = LocalDate.now(),
@@ -78,7 +86,12 @@ data class EventForm(
 class EventEditorViewModel(
     private val eventId: Long?,
     private val initialDate: LocalDate,
+    private val initialTitle: String = "",
+    private val initialLink: PlannerLink = PlannerLink.EMPTY,
+    /** La piedra a la que se le aparta el rato y que se pasa a ese día al guardar. */
+    private val rockTaskId: Long? = null,
     private val eventRepository: EventRepository = Graph.eventRepository,
+    private val taskRepository: TaskRepository = Graph.taskRepository,
     private val inkNoteRepository: InkNoteRepository = Graph.inkNoteRepository,
     private val settingsStore: SettingsStore = Graph.settings,
     private val syncScheduler: SyncScheduler = Graph.syncScheduler,
@@ -98,6 +111,7 @@ class EventEditorViewModel(
 
     private suspend fun load() {
         val settings = settingsStore.settings.first()
+        val context = settings.plannerContext(taskRepository.observeVisible().first())
         val allCalendars = database.calendarDao().getAll()
         val calendars = allCalendars.filter { it.isWritable }
         val existing = eventId?.let { eventRepository.getById(it) }
@@ -109,6 +123,9 @@ class EventEditorViewModel(
         _form.value = if (existing == null) {
             val start = LocalTime.now().roundToNextHalfHour()
             EventForm(
+                title = initialTitle,
+                link = initialLink,
+                planner = context,
                 startDate = initialDate,
                 startTime = start,
                 endDate = initialDate,
@@ -132,10 +149,13 @@ class EventEditorViewModel(
                 }
             val ink = existing.inkNoteId?.let { inkNoteRepository.load(it)?.second }
 
+            val (link, description) = LinkCodec.parse(existing.description)
             EventForm(
                 id = existing.id,
+                link = link,
+                planner = context,
                 title = existing.title,
-                description = existing.description.orEmpty(),
+                description = description,
                 location = existing.location.orEmpty(),
                 allDay = existing.allDay,
                 startDate = startDateTime.toLocalDate(),
@@ -186,6 +206,7 @@ class EventEditorViewModel(
                 val inkNoteId = persistInk(form, document)
                 val entity = form.toEntity(inkNoteId)
                 if (form.isNew) eventRepository.create(entity) else eventRepository.update(entity)
+                if (rockTaskId != null) taskRepository.setDue(rockTaskId, form.startDate)
                 syncScheduler.syncNow()
             }.onSuccess {
                 _form.value = _form.value.copy(saved = true)
@@ -247,7 +268,7 @@ class EventEditorViewModel(
             id = id ?: 0,
             calendarId = calendarId,
             title = title.trim(),
-            description = description.trim().takeIf { it.isNotEmpty() },
+            description = LinkCodec.compose(link, description),
             location = location.trim().takeIf { it.isNotEmpty() },
             startMillis = startMillis,
             endMillis = endMillis,

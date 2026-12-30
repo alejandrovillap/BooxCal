@@ -1,5 +1,7 @@
 package com.weto.booxcal.ui.editor
 
+import com.weto.booxcal.domain.planner.PlannerLink
+import com.weto.booxcal.ui.planner.LinkChoices
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,11 +48,14 @@ fun EventEditorScreen(
     weekStart: DayOfWeek,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    initialTitle: String = "",
+    initialLink: PlannerLink = PlannerLink.EMPTY,
+    rockTaskId: Long? = null,
 ) {
     val viewModel: EventEditorViewModel = viewModel(
         key = "event-${eventId ?: 0}",
         factory = viewModelFactory {
-            initializer { EventEditorViewModel(eventId, initialDate) }
+            initializer { EventEditorViewModel(eventId, initialDate, initialTitle, initialLink, rockTaskId) }
         },
     )
     val form by viewModel.form.collectAsStateWithLifecycle()
@@ -145,6 +150,18 @@ fun EventEditorScreen(
             // One button with the whole "when": days, all day or hours.
             EditorRow(Glyph.Today, Accent.Event, stringResource(R.string.common_when)) {
                 EinkButton(form.toWhen().label(), { picker = OpenPicker.WHEN })
+            }
+        }
+
+        if (form.planner.rolesWith(form.link.role).isNotEmpty()) {
+            EditorCard(stringResource(R.string.link_title)) {
+                LinkChoices(
+                    link = form.link,
+                    context = form.planner,
+                    day = form.startDate,
+                    isTask = false,
+                    onChange = { link -> viewModel.update { it.copy(link = link) } },
+                )
             }
         }
 

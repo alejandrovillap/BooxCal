@@ -1,5 +1,8 @@
 package com.weto.booxcal.ui.home
 
+import com.weto.booxcal.ui.planner.eventLabel
+import com.weto.booxcal.ui.planner.taskLabel
+import com.weto.booxcal.domain.planner.link
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +35,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.weto.booxcal.data.local.dao.EventWithCalendar
 import com.weto.booxcal.data.local.dao.TaskWithList
+import com.weto.booxcal.domain.planner.planner
+import com.weto.booxcal.ui.planner.PlannerBadge
 import com.weto.booxcal.data.local.entity.InkNoteEntity
 import com.weto.booxcal.ink.StrokeCodec
 import com.weto.booxcal.ui.ink.InkPreview
@@ -270,14 +275,25 @@ private fun EventRow(row: EventWithCalendar, zone: ZoneId, modifier: Modifier = 
         }
         Spacer(Modifier.width(8.dp))
 
-        Text(
-            text = event.title.ifBlank { stringResource(R.string.common_untitled) },
-            style = MaterialTheme.typography.bodyLarge,
-            color = Eink.Black,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        val purpose = row.link.eventLabel()
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = event.title.ifBlank { stringResource(R.string.common_untitled) },
+                style = MaterialTheme.typography.bodyLarge,
+                color = Eink.Black,
+                maxLines = if (purpose == null) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (purpose != null) {
+                Text(
+                    text = purpose,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Eink.Graphite,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 
@@ -295,10 +311,11 @@ private fun TaskRow(row: TaskWithList, modifier: Modifier = Modifier, onToggle: 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         EinkRadioCheck(checked = completed, onCheckedChange = onToggle)
+        PlannerBadge(row)
         Spacer(Modifier.width(4.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                text = task.title.ifBlank { stringResource(R.string.common_untitled) },
+                text = row.planner.text.ifBlank { stringResource(R.string.common_untitled) },
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = if (completed) Eink.Slate else Eink.Black,
@@ -307,7 +324,7 @@ private fun TaskRow(row: TaskWithList, modifier: Modifier = Modifier, onToggle: 
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = row.listName,
+                text = listOfNotNull(row.link.taskLabel(), row.listName).joinToString("  ·  "),
                 style = MaterialTheme.typography.bodySmall,
                 color = Eink.Slate,
                 maxLines = 1,

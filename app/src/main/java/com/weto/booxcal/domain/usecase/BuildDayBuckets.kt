@@ -2,6 +2,7 @@ package com.weto.booxcal.domain.usecase
 
 import com.weto.booxcal.data.local.dao.EventWithCalendar
 import com.weto.booxcal.data.local.dao.TaskWithList
+import com.weto.booxcal.domain.planner.PlannerCodec
 import com.weto.booxcal.domain.model.DayBucket
 import com.weto.booxcal.util.MILLIS_PER_DAY
 import com.weto.booxcal.util.resolveDate
@@ -67,7 +68,8 @@ fun buildDayBuckets(
             date = day,
             banners = banners[day].orEmpty(),
             timed = timed[day].orEmpty().sortedBy { it.event.startMillis },
-            tasks = byDayTasks[day].orEmpty(),
+            tasks = byDayTasks[day].orEmpty()
+                .sortedWith(compareBy({ it.task.completedAt != null }, { PlannerCodec.rank(it.task.title) })),
             hasInkNote = dayMillis in inkNoteDays,
         )
         day = day.plusDays(1)

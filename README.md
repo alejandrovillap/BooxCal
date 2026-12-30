@@ -38,6 +38,21 @@ change calendar.
 - **Calendar** from Google Calendar: month, week and day views; quick creation
   with a single "when" picker.
 - **Reminders** from Google Tasks, inside the calendar and in their lists.
+- **Planning, in the Franklin Covey style.** Priorities A1, B1, C1 and planner
+  marks (● in progress, → moved to another day, ○ delegated, × cancelled), a
+  weekly compass with your roles and their big rocks, and the urgent/important
+  matrix. Google Tasks has no fields for this, so the priority and the mark go
+  at the start of the title (`A1 · Call the bank`) and the role in the last
+  line of the notes (`Rol: Family`). From Google you can type `A1 - Call the
+  bank`.
+- **From mission to today.** A page for your mission, vision, values and what
+  you want to achieve in each role (kept only on the tablet). Events and
+  reminders can serve a role and one of its big rocks (`Piedra: Finish the
+  proposal`, above the role line): the compass shows the time set aside and the
+  steps under each rock, and the home screen keeps the week's pending rocks in
+  sight.
+- **Sleep screen** (optional, in Settings): replaces the Boox clock with your
+  mission, the rocks of the week and today's agenda.
 - **Handwritten notes** with the stylus: a quick note of the day on the home
   screen, a notebook with folders and tags, on-device handwriting recognition
   and text search. Strokes come from the Onyx SDK: grainy pencil, ballpoint,

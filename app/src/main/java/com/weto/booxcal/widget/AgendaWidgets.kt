@@ -1,5 +1,6 @@
 package com.weto.booxcal.widget
 
+import com.weto.booxcal.standby.StandbyScreen
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -38,6 +39,7 @@ object AgendaWidgets {
 
     /** Repinta todos los widgets colocados, de todos los tipos. */
     fun refresh(context: Context) {
+        StandbyScreen.checkDay()
         val manager = AppWidgetManager.getInstance(context) ?: return
         WidgetKind.entries.forEach { kind ->
             val ids = manager.getAppWidgetIds(component(context, kind))
@@ -76,7 +78,7 @@ object AgendaWidgets {
     fun scheduleMidnight(context: Context) {
         val manager = AppWidgetManager.getInstance(context) ?: return
         val any = WidgetKind.entries.any { manager.getAppWidgetIds(component(context, it)).isNotEmpty() }
-        if (!any) return
+        if (!any && !StandbyScreen.enabled) return
         val alarms = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val intent = Intent(context, TodayWidgetProvider::class.java).apply { action = ACTION_REFRESH }
         val pending = PendingIntent.getBroadcast(
@@ -84,7 +86,9 @@ object AgendaWidgets {
         )
         val at = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() +
             MIDNIGHT_MARGIN_MS
-        runCatching { alarms.setAndAllowWhileIdle(AlarmManager.RTC, at, pending) }
+        // La pantalla de reposo se ve con la tablet dormida: ahí sí se la despierta.
+        val type = if (StandbyScreen.enabled) AlarmManager.RTC_WAKEUP else AlarmManager.RTC
+        runCatching { alarms.setAndAllowWhileIdle(type, at, pending) }
     }
 
     // --- Enlaces ---------------------------------------------------------------

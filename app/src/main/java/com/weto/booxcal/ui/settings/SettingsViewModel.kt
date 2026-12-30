@@ -1,5 +1,6 @@
 package com.weto.booxcal.ui.settings
 
+import com.weto.booxcal.standby.StandbyScreen
 import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -234,6 +235,27 @@ class SettingsViewModel(
     }
 
     fun syncNow() = syncScheduler.syncNow()
+
+    fun setStandbyEnabled(on: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setStandbyEnabled(on)
+            if (on) sendStandby() else showMessage(text(R.string.standby_off_message))
+        }
+    }
+
+    fun setStandbyShowDay(show: Boolean) {
+        viewModelScope.launch { settingsStore.setStandbyShowDay(show) }
+    }
+
+    fun applyStandby() {
+        viewModelScope.launch { sendStandby() }
+    }
+
+    private suspend fun sendStandby() {
+        runCatching { StandbyScreen.applyNow(Graph.appContext) }
+            .onSuccess { showMessage(text(R.string.standby_sent_message)) }
+            .onFailure { showMessage(text(R.string.standby_failed_message, it.message.orEmpty())) }
+    }
 
     fun clearMessage() {
         local.value = local.value.copy(message = null)

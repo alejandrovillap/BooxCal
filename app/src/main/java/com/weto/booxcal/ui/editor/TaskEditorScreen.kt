@@ -1,5 +1,6 @@
 package com.weto.booxcal.ui.editor
 
+import com.weto.booxcal.ui.planner.LinkChoices
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,8 +18,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.weto.booxcal.domain.planner.PlannerMark
 import com.weto.booxcal.ink.InkDocument
 import com.weto.booxcal.ui.ink.InkCaptureSheet
+import com.weto.booxcal.ui.planner.PlannerChoices
 import com.weto.booxcal.ui.theme.Accent
 import com.weto.booxcal.ui.theme.EinkButton
 import com.weto.booxcal.ui.theme.EinkCheckbox
@@ -95,7 +98,7 @@ fun TaskEditorScreen(
             onEdit = { editing = true },
             onDelete = viewModel::delete,
             onToggleCompleted = { done ->
-                viewModel.update { it.copy(completed = done) }
+                viewModel.update { it.withCompleted(done) }
                 viewModel.save(inkDocument)
             },
             modifier = modifier,
@@ -159,6 +162,29 @@ fun TaskEditorScreen(
             }
         }
 
+        EditorCard(stringResource(R.string.planner_priority)) {
+            PlannerChoices(
+                tag = form.tag,
+                nextNumber = form::nextNumber,
+                onChange = { tag -> viewModel.update { it.withTag(tag) } },
+                // La marca de pasada se conserva, pero solo se pone eligiendo día.
+                marks = PlannerMark.entries.filter { it != PlannerMark.FORWARDED || form.tag.mark == it },
+            )
+        }
+
+        if (form.planner.rolesWith(form.link.role).isNotEmpty()) {
+            EditorCard(stringResource(R.string.link_title)) {
+                LinkChoices(
+                    link = form.link,
+                    context = form.planner,
+                    day = form.dueDate,
+                    isTask = true,
+                    onChange = { link -> viewModel.update { it.copy(link = link) } },
+                    exceptId = form.id,
+                )
+            }
+        }
+
         EditorCard(stringResource(R.string.common_list)) {
             if (form.lists.isEmpty()) {
                 EditorNotice(stringResource(R.string.task_no_lists))
@@ -184,7 +210,7 @@ fun TaskEditorScreen(
             ) {
                 EinkCheckbox(
                     checked = form.completed,
-                    onCheckedChange = { checked -> viewModel.update { it.copy(completed = checked) } },
+                    onCheckedChange = { checked -> viewModel.update { it.withCompleted(checked) } },
                 )
             }
         }
